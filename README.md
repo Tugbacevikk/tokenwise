@@ -11,8 +11,8 @@ only the lines that change. You see the diff and what it cost before anything is
 It works with Claude, with free local models through [Ollama](https://ollama.com), with
 [OpenRouter](https://openrouter.ai) and with any OpenAI-compatible server.
 
-> The web page, the health scan and the risk report speak Turkish for now. The command line
-> speaks English, and you can write requests in either language.
+> The web page speaks English and Turkish. The scan and risk reports of the command line are in
+> Turkish for now. Write your requests in any language your model understands.
 
 ## Install
 

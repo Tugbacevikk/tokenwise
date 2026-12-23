@@ -448,7 +448,7 @@ Adres `http://127.0.0.1:8765` olur ve yalnızca bu bilgisayardan erişilir. Sayf
 - **Yayın riski:** çalıştığın değişiklikleri ana dalla karşılaştırır, kontrol listesi verir. Model kullanmaz.
 - **Harcama:** son 7 günün tutarı, neye ve hangi gün harcandığı.
 
-Model bağlı değilse sayfa bunu açılışta söyler ve kurulum komutlarını gösterir. Model seçimi, dosya ekleme ve yan yana fark **Seçenekler** altındadır.
+Model bağlı değilse sayfa bunu açılışta söyler ve kurulum komutlarını gösterir. Model seçimi, dosya ekleme ve yan yana fark **Seçenekler** altındadır. Sayfa tarayıcı Türkçe değilse İngilizce açılır; dil sol alttan değiştirilir.
 
 Başka bir adresten erişmek istersen (`--host 0.0.0.0`) `--token` vermek zorunludur; sayfa bu anahtarı her istekte gönderir.
 

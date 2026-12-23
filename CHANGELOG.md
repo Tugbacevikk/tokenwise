@@ -3,6 +3,21 @@
 Version numbers follow `major.minor.patch`: a bug fix bumps patch, a new feature bumps minor,
 a change that breaks existing use bumps major.
 
+## 1.1.0 — unreleased
+
+- An edit that applies but misses the request no longer counts as success: only comments, imports
+  or type hints changed, a new name the request gives was never written, or a method that is
+  still called was deleted. The model is asked again, then the stronger one.
+- New files are created even when the model fills in the SEARCH part. A file that is too large to
+  add no longer ends the request.
+- Projects too large for more than file paths in the map: the files that match the request keep
+  their functions and classes. In the history of Django and Nest, 88% and 89% of the files a
+  commit changed are now shown in detail (none were before).
+- The web page speaks English and Turkish; models answer in the language they are asked in.
+- SQL injection: a query built in one function and run by another in the same file is found.
+- Eight tasks on other people's projects, written before any model saw them (`benchmark/unseen`).
+- The release workflow no longer fails when the GitHub release was made by hand.
+
 ## 1.0.0 — 2026-11-26
 
 First release.

@@ -61,7 +61,7 @@ def test_plan_thread_is_applied_in_the_browser(served):
             browser = p.chromium.launch()
         except Exception as exc:  # the browser binary is not installed here
             pytest.skip(f"Chromium is not installed: {exc}")
-        page = browser.new_page()
+        page = browser.new_page(locale="tr-TR")
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
@@ -87,8 +87,8 @@ ROUTE_ASK = '{"intent": "change", "ready": false, "questions": ["Minimum uzunluk
 ROUTE_EXPLAIN = '{"intent": "explain", "ready": true, "questions": []}'
 
 
-def open_page(browser, url):
-    page = browser.new_page()
+def open_page(browser, url, locale="tr-TR"):
+    page = browser.new_page(locale=locale)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url)
@@ -270,3 +270,38 @@ def test_an_applied_change_can_be_undone_from_the_proposal(project):
     server.should_exit = True
     assert not errors
     assert (project / "app" / "auth.py").read_text("utf-8") == before
+
+
+def test_the_page_speaks_english_to_everyone_else_and_can_be_switched(tmp_path):
+    from tests.test_platform import COMPLEX, commit, sh
+
+    sh(tmp_path, "init", "-q", "-b", "main")
+    commit(tmp_path, "start", {"app/core.py": "def f():\n    return 1\n"})
+    (tmp_path / "app" / "rules.py").write_text(COMPLEX)
+    server, url = start(create_app(tmp_path, llm_factory=lambda s: FakeLLM()))
+    turkish = "() => [...document.body.innerText.replace('Türkçe', '')].filter((c) => 'çğışÇĞİŞ'.includes(c)).join('')"
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            server.should_exit = True
+            pytest.skip(f"Chromium is not installed: {exc}")
+        page, errors = open_page(browser, url, "de-DE")
+        assert page.evaluate(turkish) == ""
+        page.click("text=Check my project")
+        page.wait_for_selector("text=is complex (complexity")
+        assert page.evaluate(turkish) == ""
+        page.click("text=Fix it")
+        page.wait_for_selector("text=The request is ready")
+        assert "without changing its behaviour" in page.input_value("#input")
+        page.click("nav >> text=Release risk")
+        page.click("#risk-btn")
+        page.wait_for_selector("text=Before you release")
+        page.evaluate("document.querySelectorAll('details').forEach((d) => (d.open = true))")
+        page.evaluate("document.querySelector('#risk-body details.section').remove()")
+        assert page.evaluate(turkish) == "", page.inner_text("#risk-body")
+        page.select_option("#lang", "tr")
+        page.wait_for_selector("text=Projende ne yapmak istersin?")
+        browser.close()
+    server.should_exit = True
+    assert not errors

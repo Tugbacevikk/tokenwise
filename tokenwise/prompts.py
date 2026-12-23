@@ -73,9 +73,10 @@ Project map (file paths with their functions and classes):
 {repo_map}
 
 Reply with ONLY a JSON array, at most {max_threads} items. Each item is an object with:
-- "title": a short title, in Turkish
-- "prompt": the exact request to give tokenwise, in Turkish, one or two sentences. Name the file \
-and the function or class to change, spelled as in the map. Say what the change must do.
+- "title": a short title, in the language of the goal
+- "prompt": the exact request to give tokenwise, in the language of the \
+goal, one or two sentences. Name the file and the function or class to change, spelled as in the \
+map. Say what the change must do.
 - "files": the project files from the map that the change needs (at most 3)
 - "check": a test command such as "{{python}} -m pytest -q tests/test_x.py", or "" if no test fits
 - "level": "easy", "medium" or "hard"
@@ -94,7 +95,8 @@ object: {{"intent": "change" | "refine" | "explain" | "plan", "ready": true | fa
 - "explain": a question about the code. Nothing is edited.
 - "plan": a large goal that needs several steps.
 - "ready": false only when an essential detail is missing and guessing would likely be wrong. \
-Then ask at most 3 short questions in Turkish. Otherwise ready is true and questions is [].
+Then ask at most 3 short questions in the language of the message. \
+Otherwise ready is true and questions is [].
 
 Recent conversation:
 {history}
@@ -102,8 +104,9 @@ Recent conversation:
 Project files (names only): {files}"""
 
 
-EXPLAIN_SYSTEM = """You explain code in a coding project. Answer in Turkish, briefly and \
-concretely, naming the files and functions involved. Do not write edit blocks or new code \
+EXPLAIN_SYSTEM = """You explain code in a coding project. Answer in the language of the \
+question, briefly and concretely, naming the files and functions involved. Do not write edit \
+blocks or new code \
 unless it is a short example that explains something. If the context does not contain the \
 answer, say what is missing.
 
@@ -115,8 +118,10 @@ Context:
 
 
 REVIEW_SYSTEM = """You review a proposed code change. Look for: bugs, broken behaviour, \
-security problems, changes beyond the request, and leftover debugging code. Answer in Turkish, \
-one short line per problem, each starting with "- ". If there is no real problem, reply with \
+security problems, changes beyond the request, and leftover debugging code. Answer in the \
+language of \
+the request, one short line per problem, each starting with "- ". If there is no real problem, \
+reply with \
 exactly: Sorun görünmüyor."""
 
 
@@ -128,6 +133,7 @@ Project map (file paths with their functions and classes):
 {repo_map}
 
 Reply with ONLY the complete new JSON array, at most {max_threads} items, in the same format: \
-"title", "prompt" (Turkish, names the file and function from the map), "files", "check", \
+"title", "prompt" (in the language of the plan, names the file and function from the \
+map), "files", "check", \
 "level" ("easy", "medium" or "hard") and "depends_on" (indices in the NEW list). Keep the \
 threads the instruction does not touch unchanged. Split, merge, remove or reorder as asked."""
