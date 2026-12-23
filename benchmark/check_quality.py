@@ -6,7 +6,7 @@ lines the solution adds (`<=` for `<`, 9 for 8, True for False, a line left out 
 check should fail for every such mistake. The ones it lets through are listed: each is either
 a hole in the check, or a change that makes no real difference; a person has to decide which.
 
-    python benchmark/check_quality.py            # writes benchmark/github/check-quality.md
+    python benchmark/check_quality.py [folder]   # default github; writes <folder>/check-quality.md
 """
 
 from __future__ import annotations
@@ -85,7 +85,7 @@ def _parses(text: str) -> bool:
     return True
 
 
-def measure(task, ref: dict) -> dict:
+def measure(task, ref: dict, folder: Path = GITHUB) -> dict:
     with tempfile.TemporaryDirectory(prefix="tw-quality-") as tmp:
         root = Path(tmp) / task.project.name
         copy_project(task.project, root)
@@ -95,12 +95,15 @@ def measure(task, ref: dict) -> dict:
         )
         if not result.ok:
             raise SystemExit(f"{task.name}: the reference edit did not apply: {result.error}")
+        before = run_command(task.check, root, CHECK_TIMEOUT, folder / "checks")
+        if before.passed:
+            raise SystemExit(f"{task.name}: the check passes without any change")
         apply_changes(settings, result.changes)
 
         def check():
             for cache in root.rglob("__pycache__"):  # same size and second = stale bytecode
                 shutil.rmtree(cache, ignore_errors=True)
-            return run_command(task.check, root, CHECK_TIMEOUT, GITHUB / "checks")
+            return run_command(task.check, root, CHECK_TIMEOUT, folder / "checks")
 
         good = check()
         row = {"task": task.name, "caught": 0, "total": 0, "missed": [], "skipped": good.skipped}
@@ -157,12 +160,13 @@ def markdown(rows: list[dict]) -> str:
 
 
 def main() -> None:
-    refs = tomllib.loads((GITHUB / "reference.toml").read_text("utf-8"))
+    folder = HERE / (sys.argv[1] if len(sys.argv) > 1 else "github")
+    refs = tomllib.loads((folder / "reference.toml").read_text("utf-8"))
     rows = []
-    for task in load_tasks(GITHUB / "tasks.toml"):
-        rows.append(measure(task, refs[task.name]))
+    for task in load_tasks(folder / "tasks.toml"):
+        rows.append(measure(task, refs[task.name], folder))
         print(f"{task.name}: {rows[-1]['caught']}/{rows[-1]['total']}", flush=True)
-    (GITHUB / "check-quality.md").write_text(markdown(rows), "utf-8")
+    (folder / "check-quality.md").write_text(markdown(rows), "utf-8")
 
 
 if __name__ == "__main__":

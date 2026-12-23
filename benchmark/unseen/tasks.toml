@@ -1,0 +1,71 @@
+# Tasks on other people's open source projects, written and committed before any model saw them.
+# Rule: tokenwise is never changed because of what happens in these tasks. As soon as it is, they
+# are "seen" like the ones in ../github, and new ones are needed (docs/verification.md, part 3).
+#
+#     tokenwise benchmark-models benchmark/unseen/tasks.toml --repeat 3
+#
+# Every check fails on the original code and passes with the solution in reference.toml.
+
+[[task]]
+name = "humanize-oxford-comma"
+repo = "python-humanize/humanize"
+ref = "5455ef847853c62582bcb03092e85b042ab45ad8"
+request = "natural_list should take an oxford_comma option (default False). When it is True and there are three or more items, put a comma before 'and'."
+check = "{python} {checks}/humanize_oxford_comma.py"
+files = ["src/humanize/lists.py"]
+
+[[task]]
+name = "boltons-a10n-short"
+repo = "mahmoud/boltons"
+ref = "d31d821d56c8f7756af9c30a864077f2e5855321"
+request = "a10n should leave words of three letters or fewer unchanged; 'cat' currently becomes 'c1t'."
+check = "{python} {checks}/boltons_a10n_short.py"
+files = ["boltons/strutils.py"]
+
+[[task]]
+name = "boltons-flatten-depth"
+repo = "mahmoud/boltons"
+ref = "d31d821d56c8f7756af9c30a864077f2e5855321"
+request = "Give flatten and flatten_iter in iterutils an optional max_depth: how many levels of nesting to remove. The default None keeps removing all of them, 0 removes none."
+check = "{python} {checks}/boltons_flatten_depth.py"
+files = ["boltons/iterutils.py"]
+
+[[task]]
+name = "clsx-map"
+repo = "lukeed/clsx"
+ref = "925494cf31bcd97d3337aacd34e659e80cae7fe2"
+request = "clsx() should accept a Map and treat it like an object: include the keys whose value is truthy."
+check = "{python} {checks}/clsx_map.py"
+files = ["src/index.js"]
+
+[[task]]
+name = "ms-fortnight"
+repo = "vercel/ms"
+ref = "4ff48cec099f0514c3e9bbca18706c9c21122bfb"
+request = "parse should understand 'fortnight' and 'fortnights' as two weeks, for example '2 fortnights'."
+check = "{python} {checks}/ms_fortnight.py"
+files = ["src/index.ts"]
+
+[[task]]
+name = "cachetools-fullness"
+repo = "tkem/cachetools"
+ref = "e1d6511a04d61a819c61691965b5bbdc7511418c"
+request = "Add a read-only fullness property to Cache: currsize divided by maxsize, and 0.0 when maxsize is 0."
+check = "{python} {checks}/cachetools_fullness.py"
+files = ["src/cachetools/__init__.py"]
+
+[[task]]
+name = "mux-method-spaces"
+repo = "gorilla/mux"
+ref = "db9d1d0073d27a0a2d9a8c1bc52aa0af4374d265"
+request = "Route.Methods should ignore spaces around a method name, so Methods(\" get \") works like Methods(\"GET\")."
+check = "{python} {checks}/mux_method_spaces.py"
+files = ["route.go"]
+
+[[task]]
+name = "slugify-negative-length"
+repo = "un33k/python-slugify"
+ref = "1993bc32d58d5ef1d4dcd3aaf740369c9671cdb2"
+request = "slugify() silently ignores a negative max_length. It should raise ValueError instead, with both algorithms."
+check = "{python} {checks}/slugify_negative_length.py"
+files = ["slugify/slugify.py"]

@@ -46,6 +46,13 @@ jobs:
           - { file: benchmark/github/tasks.toml, only: tuglang }
           - { file: benchmark/github/tasks.toml, only: mobil }
           - { file: benchmark/github/tasks.toml, only: alien }
+          - { file: benchmark/unseen/tasks.toml, only: humanize }
+          - { file: benchmark/unseen/tasks.toml, only: boltons }
+          - { file: benchmark/unseen/tasks.toml, only: clsx }
+          - { file: benchmark/unseen/tasks.toml, only: ms-fortnight }
+          - { file: benchmark/unseen/tasks.toml, only: cachetools }
+          - { file: benchmark/unseen/tasks.toml, only: mux }
+          - { file: benchmark/unseen/tasks.toml, only: slugify }
     env:
       ONLY: ${{ matrix.only }}
       FILE: ${{ matrix.file }}
