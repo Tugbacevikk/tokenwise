@@ -273,6 +273,68 @@ def _js_packages(root, files: set[str], ignore_dirs) -> dict[str, str]:
     return found
 
 
+_JSON_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
+_TRAILING_COMMA = re.compile(r",(\s*[}\]])")
+
+
+def _loose_json(text: str):
+    """tsconfig.json allows comments and trailing commas."""
+    import json
+
+    text = _JSON_COMMENT.sub(lambda m: m.group(0) if m.group(0)[0] == '"' else "", text)
+    return json.loads(_TRAILING_COMMA.sub(r"\1", text))
+
+
+def _ts_aliases(root, ignore_dirs) -> list[tuple[str, str, list[str]]]:
+    """(folder it holds for, pattern, targets) for each `paths` entry of every tsconfig.json or
+    jsconfig.json: "@/*" -> ["src/*"]. The deepest folder comes first."""
+    import os
+
+    found = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in ignore_dirs and d != "node_modules"]
+        for name in filenames:
+            if not re.fullmatch(r"(ts|js)config(\.\w+)?\.json", name):
+                continue
+            try:
+                data = _loose_json(Path(dirpath, name).read_text("utf-8", errors="replace"))
+                options = data.get("compilerOptions") or {}
+                paths = options.get("paths") or {}
+                base = PurePosixPath(options.get("baseUrl") or ".")
+                items = [(k, [str(base / t) for t in v]) for k, v in paths.items()]
+            except (OSError, ValueError, TypeError, AttributeError):
+                continue
+            folder = Path(dirpath).relative_to(root).as_posix()
+            folder = "" if folder == "." else folder + "/"
+            found += [(folder, pattern, targets) for pattern, targets in items]
+    return sorted(found, key=lambda a: (-len(a[0]), "*" in a[1], -len(a[1])))
+
+
+def _resolve_alias(path: str, spec: str, files: set[str],
+                   aliases: list[tuple[str, str, list[str]]]) -> str | None:  # fmt: skip
+    for folder, pattern, targets in aliases:
+        head, star, tail = pattern.partition("*")
+        if not path.startswith(folder):
+            continue
+        if not (spec.startswith(head) and spec.endswith(tail) if star else spec == pattern):
+            continue
+        middle = spec[len(head) : len(spec) - len(tail)] if star else ""
+        for target in targets:
+            joined = _normal(folder + target.replace("*", middle))
+            found = _js_file(joined, files) if joined else None
+            if found:
+                return found
+    return None
+
+
+def _normal(path: str) -> str:
+    """a/./b/../c -> a/c; "" when it leaves the project."""
+    import posixpath
+
+    clean = posixpath.normpath(path)
+    return "" if clean.startswith("..") or clean == "." else clean
+
+
 def _targets(value) -> list[str]:
     if isinstance(value, str):
         return [value]
@@ -303,9 +365,11 @@ def _resolve_package(spec: str, packages: dict[str, str], files: set[str]) -> st
 
 
 def _resolve_js(path: str, spec: str, files: set[str],
-                packages: dict[str, str] | None = None) -> str | None:  # fmt: skip
+                packages: dict[str, str] | None = None,
+                aliases: list[tuple[str, str, list[str]]] | None = None) -> str | None:  # fmt: skip
     if not spec.startswith("."):
-        return _resolve_package(spec, packages, files) if packages else None
+        found = _resolve_alias(path, spec, files, aliases) if aliases else None
+        return found or (_resolve_package(spec, packages, files) if packages else None)
     target = PurePosixPath(path).parent.joinpath(spec)
     parts: list[str] = []
     for part in target.parts:
@@ -340,6 +404,10 @@ def build_graph(
         _js_packages(settings.root, file_set, settings.ignore_dirs)
         if any(f.endswith(_JS_EXT) for f in files) else {}
     )  # fmt: skip
+    aliases = (
+        _ts_aliases(settings.root, settings.ignore_dirs)
+        if any(f.endswith(_JS_EXT) for f in files) else []
+    )  # fmt: skip
     modules: dict[str, str] = {}
     rooted: dict[str, str] = {}  # names counted from the project root (or its src/ folder)
     for path in files:
@@ -368,7 +436,7 @@ def build_graph(
                     graph.add(path, target, runtime)
         elif path.endswith(_JS_EXT):
             for spec, runtime in js_imports(path, source):
-                target = _resolve_js(path, spec, file_set, packages)
+                target = _resolve_js(path, spec, file_set, packages, aliases)
                 if target:
                     graph.add(path, target, runtime)
     _link_go_and_java(graph, settings, other)

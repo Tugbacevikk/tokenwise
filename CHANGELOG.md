@@ -7,6 +7,10 @@ a change that breaks existing use bumps major.
 
 First release.
 
+- Go and Java security rules (shell commands, SQL built from values, unsafe HTML, certificate
+  checks turned off, ObjectInputStream), SQL and TLS rules for JavaScript/TypeScript, functions in
+  class fields, `paths` aliases of tsconfig.json. Minified scripts are no longer reported.
+- English README; the Turkish one moved to README.tr.md.
 - A file the request names ("static/widget.js: ...") is always selected, whatever the selector
   model answers. Without a model, 13 of the 20 GitHub tasks found their file before, all 20 now.
 - Benchmark: file selection recall (`files` in a task), `NEED_FILES` use and success, and the

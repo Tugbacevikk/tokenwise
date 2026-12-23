@@ -111,9 +111,11 @@ def _function_name(lang: syntax.Lang, node) -> tuple[str, str, object] | None:
             return None
         own = _receiver(node) if lang is syntax.GO and node.type == "method_declaration" else ""
         return own, name, node
-    if node.type == "variable_declarator":  # const f = () => ..., Runnable r = () -> ...
+    if node.type in ("variable_declarator", "public_field_definition", "field_definition"):
+        # const f = () => ..., Runnable r = () -> ..., class A { onClick = () => ... }
         value = node.child_by_field_name("value")
-        name = syntax.text(node.child_by_field_name("name"))
+        name = syntax.text(node.child_by_field_name("name")
+                           or node.child_by_field_name("property"))  # fmt: skip
         if value is not None and value.type in lang.anonymous and name:
             return "", name, value
     return None
@@ -178,7 +180,8 @@ def function_sizes(path: str, source: str) -> list[tuple[Definition, int]]:
         return []
     units = {(body.start_byte, body.end_byte) for _, body in found}
     units |= {(b.parent.start_byte, b.parent.end_byte) for _, b in found if b.parent is not None
-              and b.parent.type == "variable_declarator"}  # fmt: skip
+              and b.parent.type in ("variable_declarator", "public_field_definition",
+                                    "field_definition")}  # fmt: skip
     return [(d, tree_complexity(lang, body, units)) for d, body in found]
 
 
