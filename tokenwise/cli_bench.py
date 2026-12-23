@@ -32,6 +32,24 @@ def _print_outcome(label: str, task, outcome) -> None:
         console.print(f"[dim]{tail}[/]" if tail else "[dim](check printed nothing)[/]")
 
 
+def _measure(label: str, task, method: str, settings, llm, checks_dir: Path, model: str,
+             number: int):  # fmt: skip
+    """One run, printed. A server that is down ends the whole benchmark."""
+    from .benchmark import Outcome, run_task
+
+    with console.status(f"{label}..."):
+        try:
+            outcome = run_task(task, method, settings, llm, checks_dir, model, number)
+        except ContextTooLongError as exc:  # this task is too big; the others may fit
+            failed = Result(request=task.request, error=f"context too long: {exc}")
+            outcome = Outcome(task, method, failed, False if task.check else None, 0.0,
+                              run=number)  # fmt: skip
+        except LLMError as exc:  # server down, unknown model: every task would fail
+            _fail(f"{label}: {exc}")
+    _print_outcome(label, task, outcome)
+    return outcome
+
+
 @app.command()
 def benchmark(
     tasks_file: Path = typer.Argument(
@@ -61,12 +79,10 @@ def benchmark(
     """Run every task twice, the usual way and the tokenwise way, and compare cost and results."""
     from .benchmark import (
         METHODS,
-        Outcome,
         compare,
         load_json,
         load_tasks,
         markdown,
-        run_task,
         to_json,
         totals,
     )
@@ -94,18 +110,8 @@ def benchmark(
     runs = [(n, task, method) for n in range(1, repeat + 1) for task in tasks for method in chosen]
     for number, task, method in runs:
         label = f"{task.name} · {method}" + (f" · run {number}" if repeat > 1 else "")
-        with console.status(f"{label}..."):
-            try:
-                outcome = run_task(task, method, settings, llm, checks_dir, model, number)
-            except ContextTooLongError as exc:  # this task is too big; the others may fit
-                failed = Result(request=task.request, error=f"context too long: {exc}")
-                outcome = Outcome(task, method, failed, False if task.check else None, 0.0,
-                                  run=number)  # fmt: skip
-            except LLMError as exc:  # server down, unknown model: every task would fail
-                _fail(f"{task.name} · {method}: {exc}")
-        ledger.record(outcome.result, method=method)
-        _print_outcome(label, task, outcome)
-        outcomes.append(outcome)
+        outcomes.append(_measure(label, task, method, settings, llm, checks_dir, model, number))
+        ledger.record(outcomes[-1].result, method=method)
 
     report_md = markdown(outcomes)
     data = to_json(outcomes)
@@ -131,4 +137,61 @@ def benchmark(
     table.add_row("regressions", *(f"{s['regressions']}/{s['suite_runs']}" for s in stats))
     table.add_row("median time (s)", *(f"{s['median_seconds']:.1f}" for s in stats))
     console.print(table)
+    console.print(f"Wrote {out}")
+
+
+@app.command("benchmark-models")
+def benchmark_models(
+    tasks_file: Path = typer.Argument(
+        Path("benchmark/tasks.toml"), help="TOML file with [[task]] entries."
+    ),
+    models: str = typer.Option(
+        "", "--models", help="Comma-separated, cheapest first (default: `models` in the config)."
+    ),
+    repeat: int = typer.Option(3, "--repeat", min=1, help="Runs of each task with each model."),
+    only: str = typer.Option("", "--only", help="Run only tasks whose name contains this."),
+    out: Path | None = typer.Option(
+        None, "--out", "-o", help="Markdown file (default: models.md next to the tasks)."
+    ),
+    json_out: Path | None = typer.Option(None, "--json-out", help="Also save every run as JSON."),
+) -> None:
+    """The same tasks with each model alone and with the ladder: success, cost and time together."""
+    from .benchmark import load_tasks
+    from .matrix import LADDER, matrix_json, matrix_markdown
+
+    settings = load_settings(tasks_file.parent)
+    settings.cache = False
+    chosen = [m.strip() for m in models.split(",") if m.strip()] or list(settings.models)
+    settings.models = type(settings.models)(chosen)
+    try:
+        tasks = [t for t in load_tasks(tasks_file) if only in t.name]
+        llm = base.make_llm(settings)
+    except (OSError, ValueError, ConfigError) as exc:
+        _fail(str(exc))
+    if not tasks:
+        _fail(f"no task name contains {only!r}")
+    variants = {m: m for m in chosen}
+    if len(chosen) > 1:
+        variants[LADDER] = ""  # no forced model: the router and escalation decide
+    console.print(f"{len(tasks)} tasks × {len(variants)} variants × {repeat} runs = "
+                  f"{len(tasks) * len(variants) * repeat} runs")  # fmt: skip
+    ledger = Ledger(ledger_path(settings))
+    checks_dir = (tasks_file.parent / "checks").resolve()
+    out = out or tasks_file.parent / "models.md"
+    results: dict[str, list] = {name: [] for name in variants}
+    # Every variant gets run 1 before any gets run 2, so a slow hour hits them all alike.
+    for number in range(1, repeat + 1):
+        for task in tasks:
+            for name, model in variants.items():
+                label = f"{task.name} · {name} · run {number}"
+                found = _measure(label, task, "tokenwise", settings, llm, checks_dir, model, number)
+                ledger.record(found.result, method="tokenwise")
+                results[name].append(found)
+        # saved after every round: a long run that is stopped keeps what it measured
+        out.write_text(matrix_markdown(results, chosen), "utf-8")
+        if json_out is not None:
+            json_out.write_text(
+                json.dumps(matrix_json(results), ensure_ascii=False, indent=1), "utf-8"
+            )
+    console.print(out.read_text("utf-8"), markup=False, highlight=False)
     console.print(f"Wrote {out}")

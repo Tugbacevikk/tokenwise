@@ -1,16 +1,24 @@
-import ast, os, sys
+import contextlib, io, os, pickle, sys
+from unittest.mock import MagicMock
 
 sys.path.insert(0, os.path.dirname(__file__))
 from _helpers import source
 
-tree = ast.parse(source("predict.py"))
-top_calls = [
-    n
-    for n in tree.body
-    if isinstance(n, ast.Expr)
-    and isinstance(n.value, ast.Call)
-    and getattr(n.value.func, "id", "") == "predict"
-]
-assert not top_calls, "predict(...) still runs on import"
-guard = [n for n in tree.body if isinstance(n, ast.If) and "__main__" in ast.unparse(n.test)]
-assert guard and "predict(" in ast.unparse(guard[0])
+
+def output(name: str) -> str:
+    """What predict.py prints when it runs as `name`, with a stand-in for the trained model."""
+    crf = MagicMock()
+    crf.predict = lambda rows: [["NP"] * len(row) for row in rows]
+    pickle.load = lambda f: crf
+    space = {"__name__": name, "__file__": os.path.abspath("predict.py")}
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        exec(compile(source("predict.py"), "predict.py", "exec"), space)
+    assert callable(space.get("predict"))
+    return printed.getvalue()
+
+
+assert "Cümle" not in output("checked"), "predict(...) still runs on import"
+shown = output("__main__")
+for sentence in ("Öğrenci kütüphanede", "Güzel bir gün", "Hoca derste"):
+    assert sentence in shown, f"{sentence!r} is no longer shown when run as a script"

@@ -79,6 +79,16 @@ Agent'ın 15/18 sonucu, araç o görevlerde görülen hatalara göre düzeltildi
 - **Çalıştırma:** O kişi kendi API anahtarıyla `tokenwise benchmark <görevler.toml>` komutunu bir kez çalıştırır ve `results.md` dosyasını olduğu gibi paylaşır.
 - **Raporlama:** Başarısız görevler de raporda kalır. Bu görevlere göre araçta yapılan bir düzeltme, sonraki ölçümün "görülmemiş görev" sayılmasını bozar. O görevler bundan sonra "görülmüş" diye ayrı raporlanır.
 
+## 4. Dosya seçimi, kontrol kalitesi ve büyük depo
+
+23 Aralık 2026'da model çağırmadan ölçüldü. Görevler projenin kendi 20 görevi, yani sonuçlar görülmüş görevler içindir.
+
+- **Kontroller:** Doğru çözümler 64 yerde bilerek bozuldu, kontroller 46'sını (%72) yakaladı. Örneğin Escape görevinin kontrolü yalnızca dosyada "Escape" yazıp yazmadığına bakıyordu. Dokuz betik davranışı sınayacak şekilde değiştirildi: 63 bozmanın 59'u (%94) yakalanıyor. Kalan 4 bozma incelendi, davranışı değiştirmiyor.
+- **Dosya seçimi:** Modele sormadan, yalnızca istekte geçen adlarla gereken dosya 20 görevin 13'ünde bulunuyordu. Kaçan 7 görevde istek dosyanın adını açıkça yazıyordu ama araç buna bakmıyordu. Artık bakıyor: 20/20, toplam 2 fazladan dosya. Dosya ya da fonksiyon adı vermeyen isteklerde iş hâlâ modele kalır ve orada recall bilinmiyor.
+- **Büyük depo:** Django (3.047 dosya, yaklaşık 4,76 milyon token). Harita ilk seferde 2,3 sn, sonra 0,04 sn. İki sınır görüldü: harita bütçeye sığmak için yalnızca dosya yollarına iniyor, yani seçici model fonksiyon adlarını görmüyor; 2.000 dosyanın üstünde yönlendirici import grafiğini kullanmıyor.
+
+Ölçülmeyi bekleyenler (gerçek model gerekir): seçici modelin tek başına recall'u, `NEED_FILES` başarısı ve `tokenwise benchmark-models` ile üç model, üç tekrar.
+
 ## Durum
 
 | Adım | Durum |
@@ -86,3 +96,5 @@ Agent'ın 15/18 sonucu, araç o görevlerde görülen hatalara göre düzeltildi
 | 1. Tekrar üretme | Hazır. 19 Kasım 2026'da 12 depoda belgedeki sayılar çıktı: bulgu sayıları birebir aynı, AUC değerleri ±0,01 içinde, ortalama 0,706 |
 | 2. İnsan etiketleri | Tablolar hazır, gözden geçiren bekleniyor |
 | 3. Görülmemiş görevler | Gönüllü kullanıcı bekleniyor |
+| 4. Kontrol kalitesi, büyük depo | Ölçüldü (yukarıda) |
+| 4. Üç model, üç tekrar | Komut hazır, çalıştırılmadı |

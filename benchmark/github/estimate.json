@@ -160,13 +160,13 @@
      "output": 5
     },
     {
-     "model": "claude-sonnet-5-5",
+     "model": "claude-opus-5-5",
      "input": 607,
      "output": 68
     }
    ],
-   "difficulty": "medium",
-   "model": "claude-sonnet-5-5",
+   "difficulty": "hard",
+   "model": "claude-opus-5-5",
    "lines": 6,
    "passes": true,
    "focused": false
@@ -234,13 +234,13 @@
      "output": 7
     },
     {
-     "model": "claude-sonnet-5-5",
+     "model": "claude-opus-5-5",
      "input": 1617,
      "output": 128
     }
    ],
-   "difficulty": "medium",
-   "model": "claude-sonnet-5-5",
+   "difficulty": "hard",
+   "model": "claude-opus-5-5",
    "lines": 2,
    "passes": true,
    "focused": true
@@ -308,13 +308,13 @@
      "output": 12
     },
     {
-     "model": "claude-sonnet-5-5",
+     "model": "claude-opus-5-5",
      "input": 3745,
      "output": 95
     }
    ],
-   "difficulty": "medium",
-   "model": "claude-sonnet-5-5",
+   "difficulty": "hard",
+   "model": "claude-opus-5-5",
    "lines": 2,
    "passes": true,
    "focused": false
@@ -345,13 +345,13 @@
      "output": 11
     },
     {
-     "model": "claude-sonnet-5-5",
+     "model": "claude-opus-5-5",
      "input": 7502,
      "output": 64
     }
    ],
-   "difficulty": "medium",
-   "model": "claude-sonnet-5-5",
+   "difficulty": "hard",
+   "model": "claude-opus-5-5",
    "lines": 3,
    "passes": true,
    "focused": false
@@ -382,13 +382,13 @@
      "output": 15
     },
     {
-     "model": "claude-sonnet-5-5",
+     "model": "claude-opus-5-5",
      "input": 3309,
      "output": 60
     }
    ],
-   "difficulty": "medium",
-   "model": "claude-sonnet-5-5",
+   "difficulty": "hard",
+   "model": "claude-opus-5-5",
    "lines": 2,
    "passes": true,
    "focused": true
@@ -530,13 +530,13 @@
      "output": 3
     },
     {
-     "model": "claude-sonnet-5-5",
+     "model": "claude-opus-5-5",
      "input": 730,
      "output": 154
     }
    ],
-   "difficulty": "medium",
-   "model": "claude-sonnet-5-5",
+   "difficulty": "hard",
+   "model": "claude-opus-5-5",
    "lines": 7,
    "passes": true,
    "focused": false

@@ -10,7 +10,7 @@ from .checker import make_verifier
 from .config import Settings
 from .editor import Change, propose
 from .llm import LLM, Reply, Usage
-from .lookup import mentioned_targets, merge_selection
+from .lookup import mentioned_targets, merge_selection, named_files
 from .pricing import reply_cost
 from .repo_map import build_map, list_source_files
 from .router import NAMES, ladder, route
@@ -20,7 +20,9 @@ from .selector import select_files
 @dataclass
 class Result:
     request: str
-    files: list[str] = field(default_factory=list)
+    files: list[str] = field(default_factory=list)  # sent to the editor in the end
+    picked: list[str] = field(default_factory=list)  # the selector model's own answer
+    selected: list[str] = field(default_factory=list)  # that plus files the request names
     level: str = ""
     route: list[dict] = field(default_factory=list)  # why the router started at `level`
     models: list[str] = field(default_factory=list)
@@ -149,9 +151,11 @@ def _run(request: str, settings: Settings, llm: LLM, model: str, files: list[str
         repo_map = build_map(settings, all_files)
         chosen, selector_reply, focus = select_files(request, repo_map, settings, llm)
         result.replies.append(selector_reply)
+        result.picked = list(chosen)
         mentioned = mentioned_targets(request, settings, all_files)
+        chosen = named_files(request, all_files) + chosen
         chosen, focus = merge_selection(chosen, focus, mentioned, all_files, settings.max_files)
-    result.files = chosen
+    result.files, result.selected = chosen, list(chosen)
     if not chosen:
         result.error = "the selector found no relevant files"
         return result

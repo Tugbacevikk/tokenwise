@@ -9,3 +9,4 @@ with tempfile.NamedTemporaryFile(delete=False) as f:
 assert p.split_file(f.name, 4) == [b"abcd", b"ef"]
 assert raises(ValueError, p.split_file, f.name, 0)
 assert raises(ValueError, p.split_file, f.name, -1)
+assert p.split_file(f.name, 1) == [b"a", b"b", b"c", b"d", b"e", b"f"], "1 is a valid size"
