@@ -429,3 +429,35 @@ def test_minified_scripts_are_not_reported(tmp_path):
     (tmp_path / "x.min.js").write_text("function g(a){a.innerHTML=a}", "utf-8")
     settings = Settings(root=tmp_path)
     assert not [f for f in analyze(settings, build_graph(settings)) if f.category == "security"]
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "line"),
+    [
+        (
+            "Repo.java",
+            'class R {\n  void a(String id) {\n    String q = "SELECT * FROM t WHERE id=" + id;\n'
+            '    run(c, q, true);\n    run(c, "SELECT * FROM t WHERE id = 1", true);\n  }\n'
+            "  void run(Connection c, String q, boolean b) { c.createStatement().executeQuery(q); }\n}\n",
+            4,
+        ),
+        (
+            "repo.go",
+            'package r\n\nfunc a(id string) {\n\trun(db, "SELECT * FROM t WHERE id = "+id)\n'
+            '\trun(db, "SELECT * FROM t WHERE id = 1")\n}\n\n'
+            "func run(d *sql.DB, q string) { d.Query(q) }\n",
+            4,
+        ),
+        (
+            "repo.ts",
+            "const run = async (q: string) => db.query(q);\n"
+            "export const a = (id: string) => run(`SELECT * FROM t WHERE id = ${id}`);\n"
+            "export const b = () => run('SELECT * FROM t WHERE id = 1');\n",
+            2,
+        ),
+    ],
+)
+def test_sql_built_in_one_function_and_run_by_another(path, source, line):
+    if syntax.parse(path, source) is None:
+        pytest.skip("grammar missing")
+    assert _security(path, source) == [(line, "sql-injection")]

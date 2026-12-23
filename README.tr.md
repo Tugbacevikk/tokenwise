@@ -507,8 +507,9 @@ paketin üst düzey adlarına (fonksiyon, tür, sınıf) bakar. Bu dillerde dön
 Go döngüye zaten izin vermez, Java'da sınıfların birbirini kullanması olağandır.
 JS/TS içe aktarmaları sözdizimi ağacından okunur: yorum ya da metin içindeki `import`
 sayılmaz, fonksiyon içindeki `require()` döngü oluşturmaz. `tsconfig.json`'daki `paths`
-kısaltmaları (`@/lib/http`) izlenir. Güvenlik kuralları yalnızca aynı fonksiyonun içini görür:
-sorgu bir fonksiyonda kurulup başka birinde çalıştırılıyorsa bulunmaz.
+kısaltmaları (`@/lib/http`) izlenir. Güvenlik kuralları aynı fonksiyonun içini görür. SQL
+için bir adım ileri gidilir: sorgu aynı dosyadaki başka bir fonksiyona verilip orada
+çalıştırılıyorsa da bulunur. Dosyalar arası takip yoktur.
 - **Konteynerde kontrol:** `tokenwise.toml` dosyasına `sandbox = "docker"` yazılırsa test
   komutu ağı kapalı, sistemi salt okunur ve CPU/bellek sınırlı bir konteynerde çalışır.
   Docker yoksa kontrol "başarısız" değil "atlandı" sayılır.

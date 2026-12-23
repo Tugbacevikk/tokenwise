@@ -202,12 +202,13 @@ _NAME_ONLY = re.compile(r"\(.*$")
 
 # Map detail levels, most detailed first. A large repository gets the first one that fits
 # `map_max_tokens`, so its map still fits a small local model's context window.
+PATHS_ONLY = "paths only"
 LEVELS = (
     "full",  # every file with signatures
     "tests as paths",  # test files listed without their symbols
     "names only",  # signatures shortened to names; tests as paths
     "top-level names",  # no methods; tests left out
-    "paths only",  # just the file list, tests left out
+    PATHS_ONLY,  # just the file list, tests left out
 )
 
 
@@ -268,8 +269,54 @@ def file_outline(root: Path, rel: str) -> tuple[int, tuple[str, ...]]:
     return _read_outline(path, rel, stat.st_mtime_ns, stat.st_size)
 
 
-def fit_map(settings: Settings, files: list[str]) -> tuple[str, str]:
-    """The most detailed map within settings.map_max_tokens, and the name of its level."""
+LIKELY_FILES = 40  # that many files keep their names in a map of paths
+LIKELY_SHARE = 0.5  # ...within this share of the map's budget
+
+
+def _likely_map(settings: Settings, entries: list[tuple[str, str, list[str], bool]],
+                request: str) -> str:  # fmt: skip
+    """For a project too large for more than paths: the files that match the request with
+    their functions and classes, then the paths of the others, then folders with a count
+    when even the paths do not fit."""
+    from .relevance import ranked_files
+
+    code = [e for e in entries if not e[3]]
+    by_path = {e[0]: e for e in code}
+    budget = settings.map_max_tokens * 4  # characters
+    top, used = [], 0
+    for rel in ranked_files(request, [(e[0], tuple(e[2])) for e in code])[:LIKELY_FILES]:
+        block = _render([by_path[rel]], 2)
+        if used + len(block) > budget * LIKELY_SHARE:
+            continue
+        top.append(block)
+        used += len(block) + 1
+    if not top:
+        return ""
+    shown = {block.split("\n")[0].split(" [")[0] for block in top}
+    head = ["Files that match the request best, with what they define:", *top, "", "Other files:"]
+    rest = [e[1] for e in code if e[0] not in shown]
+    room = budget - used - 200
+    if sum(len(r) + 1 for r in rest) > room:
+        rest = _folders([e[0] for e in code if e[0] not in shown], room)
+    return "\n".join(head + rest)
+
+
+def _folders(paths: list[str], room: int) -> list[str]:
+    """`a/b/ (12 files)`, from the deepest folders that fit in `room` characters."""
+    for depth in range(8, 0, -1):
+        counts: dict[str, int] = {}
+        for path in paths:
+            folder = "/".join(path.split("/")[:-1][:depth])
+            counts[folder] = counts.get(folder, 0) + 1
+        lines = [f"{f}/ ({n} files)" if f else f"({n} files at the top)" for f, n in counts.items()]
+        if sum(len(line) + 1 for line in lines) <= room:
+            return lines
+    return []
+
+
+def fit_map(settings: Settings, files: list[str], request: str = "") -> tuple[str, str]:
+    """The most detailed map within settings.map_max_tokens, and the name of its level. When
+    only paths would fit, the files that match `request` keep their functions and classes."""
     entries = []
     for rel in files:
         lines, symbols = file_outline(settings.root, rel)
@@ -277,14 +324,18 @@ def fit_map(settings: Settings, files: list[str]) -> tuple[str, str]:
         entries.append((rel, title, list(symbols), is_test_file(rel)))
     text = ""
     for level, name in enumerate(LEVELS):
+        if name == PATHS_ONLY and request and settings.map_max_tokens:
+            likely = _likely_map(settings, entries, request)
+            if likely:
+                return likely, "paths, likely files in detail"
         text = _render(entries, level)
         if not settings.map_max_tokens or estimate_tokens(text) <= settings.map_max_tokens:
             return text, name
     return text, LEVELS[-1]
 
 
-def build_map(settings: Settings, files: list[str]) -> str:
-    return fit_map(settings, files)[0]
+def build_map(settings: Settings, files: list[str], request: str = "") -> str:
+    return fit_map(settings, files, request)[0]
 
 
 def estimate_tokens(text: str) -> int:
