@@ -295,43 +295,48 @@ def totals(outcomes: list[Outcome], method: str) -> dict:
 
 
 def selection_stats(outcomes: list[Outcome]) -> dict:
+    return selection_from_runs([run_record(o) for o in outcomes if o.method == "tokenwise"])
+
+
+def selection_from_runs(runs: list[dict]) -> dict:
     """Did the editor see the right files? Three points: the selector model alone, after the
-    files the request names were added, and after NEED_FILES. And did asking for files help?"""
-    mine = [o for o in outcomes if o.method == "tokenwise"]
-    known = [o for o in mine if o.task.files and o.result.replies]
+    files the request names were added, and after NEED_FILES. And did asking for files help?
+    Reads saved runs (`to_json`), so results of several machines can be put together."""
+    known = [r for r in runs if r["needed"] and r["calls"]]
 
-    def mean(values: list[float | None]) -> float | None:
-        found = [v for v in values if v is not None]
-        return sum(found) / len(found) if found else None
+    def recall(run: dict, shown: str) -> float:
+        return sum(f in run[shown] for f in run["needed"]) / len(run["needed"])
 
-    def solved(group: list[Outcome]) -> list[int]:
-        checked = [o for o in group if o.passed is not None]
-        return [sum(bool(o.passed) for o in checked), len(checked)]
+    def mean(values: list[float]) -> float | None:
+        return sum(values) / len(values) if values else None
 
-    asked = [o for o in mine if o.asked]
-    full = [o for o in known if o.recall(o.result.selected) == 1]
+    def solved(group: list[dict]) -> list[int]:
+        checked = [r for r in group if r["passed"] is not None]
+        return [sum(r["passed"] for r in checked), len(checked)]
+
+    asked = [r for r in runs if r["asked"]]
+    full = [r for r in known if recall(r, "selected") == 1]
     return {
         "measured": len(known),
-        "recall_selector": mean([o.recall(o.result.picked) for o in known]),
-        "recall_selected": mean([o.recall(o.result.selected) for o in known]),
-        "recall_final": mean([o.recall(o.result.files) for o in known]),
+        "recall_selector": mean([recall(r, "picked") for r in known]),
+        "recall_selected": mean([recall(r, "selected") for r in known]),
+        "recall_final": mean([recall(r, "files") for r in known]),
         "precision": mean([
-            sum(f in o.task.files for f in o.result.selected) / len(o.result.selected)
-            for o in known if o.result.selected
+            sum(f in r["needed"] for f in r["selected"]) / len(r["selected"])
+            for r in known if r["selected"]
         ]),
         "all_files_found": len(full),
         "solved_when_found": solved(full),
-        "solved_when_missed": solved([o for o in known if o not in full]),
+        "solved_when_missed": solved([r for r in known if r not in full]),
         "need_files_runs": len(asked),
-        "need_files_granted": sum(any(f not in o.result.selected for f in o.result.files)
-                                  for o in asked),
+        "need_files_granted": sum(any(f not in r["selected"] for f in r["files"]) for r in asked),
         "solved_after_asking": solved(asked),
-        "solved_without_asking": solved([o for o in mine if not o.asked]),
+        "solved_without_asking": solved([r for r in runs if not r["asked"]]),
     }  # fmt: skip
 
 
-def selection_markdown(outcomes: list[Outcome]) -> str:
-    s = selection_stats(outcomes)
+def selection_markdown(s: dict) -> str:
+    """The table for the numbers of `selection_stats`."""
 
     def share(value: float | None) -> str:
         return "–" if value is None else f"{value:.0%}"
@@ -369,41 +374,44 @@ def run_rates(outcomes: list[Outcome]) -> list[float]:
     return rates
 
 
+def run_record(o: Outcome) -> dict:
+    """One run as plain data."""
+    return {
+        "task": o.task.name,
+        "method": o.method,
+        "run": o.run,
+        "ok": o.result.ok,
+        "error": o.result.error,
+        "passed": o.passed,
+        "regression": o.regression,
+        "suite_before": o.suite_before,
+        "suite_after": o.suite_after,
+        "model": o.result.model,
+        "models": o.result.models,
+        "level": o.result.level,
+        "route": o.result.route,
+        "escalated": o.escalated,
+        "calls": o.calls,
+        "picked": o.result.picked,
+        "selected": o.result.selected,
+        "files": o.result.files,
+        "asked": o.asked,
+        "needed": list(o.task.files),
+        "recall": o.recall(o.result.selected),
+        "cost_before_escalation": round(o.cost_before_escalation, 6),
+        "cost": round(o.result.cost, 6),
+        "input": o.result.usage.input_tokens + o.result.usage.cache_read_tokens,
+        "output": o.result.usage.output_tokens,
+        "lines": sum(o.result.lines),
+        "seconds": round(o.seconds, 2),
+    }
+
+
 def to_json(outcomes: list[Outcome]) -> dict:
     """Every run and the totals, to compare with a later run (`--compare`)."""
     methods = [m for m in METHODS if any(o.method == m for o in outcomes)]
     return {
-        "runs": [
-            {
-                "task": o.task.name,
-                "method": o.method,
-                "run": o.run,
-                "ok": o.result.ok,
-                "error": o.result.error,
-                "passed": o.passed,
-                "regression": o.regression,
-                "suite_before": o.suite_before,
-                "suite_after": o.suite_after,
-                "model": o.result.model,
-                "models": o.result.models,
-                "level": o.result.level,
-                "route": o.result.route,
-                "escalated": o.escalated,
-                "calls": o.calls,
-                "picked": o.result.picked,
-                "selected": o.result.selected,
-                "files": o.result.files,
-                "asked": o.asked,
-                "recall": o.recall(o.result.selected),
-                "cost_before_escalation": round(o.cost_before_escalation, 6),
-                "cost": round(o.result.cost, 6),
-                "input": o.result.usage.input_tokens + o.result.usage.cache_read_tokens,
-                "output": o.result.usage.output_tokens,
-                "lines": sum(o.result.lines),
-                "seconds": round(o.seconds, 2),
-            }
-            for o in outcomes
-        ],  # fmt: skip
+        "runs": [run_record(o) for o in outcomes],
         "totals": {m: totals(outcomes, m) for m in methods},
         "selection": selection_stats(outcomes),
     }
@@ -546,5 +554,5 @@ def markdown(outcomes: list[Outcome]) -> str:
         row("Escalations", [str(stats[m]["escalated"]) for m in methods]),
         numeric("Cost of attempts that were not kept ($)", "cost_before_escalation", ".4f"),
     ]
-    selection = selection_markdown(outcomes) if "tokenwise" in methods else ""
+    selection = selection_markdown(selection_stats(outcomes)) if "tokenwise" in methods else ""
     return "\n".join(lines) + "\n" + selection + details(outcomes)

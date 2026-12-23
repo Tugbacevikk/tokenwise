@@ -1,0 +1,92 @@
+name: benchmark (local models)
+
+# The same tasks with three free local models (Ollama, on the CPU of GitHub's machines), each
+# alone and as a ladder, three times. Costs nothing, but takes hours: started by hand, or by
+# pushing a branch named bench-local/... The tasks are split over machines by name.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Ollama models, cheapest first, comma-separated"
+        default: "qwen2.5-coder:1.5b,qwen2.5-coder:3b,qwen2.5-coder:7b"
+      repeat:
+        description: "Runs per task and model"
+        default: "3"
+  push:
+    branches: ["bench-local/**"]
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  TOKENWISE_PROVIDER: ollama
+  MODELS: ${{ inputs.models || 'qwen2.5-coder:1.5b,qwen2.5-coder:3b,qwen2.5-coder:7b' }}
+  REPEAT: ${{ inputs.repeat || '3' }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { file: benchmark/tasks.toml, only: "" }
+          - { file: benchmark/github/tasks.toml, only: netprobe }
+          - { file: benchmark/github/tasks.toml, only: nlp }
+          - { file: benchmark/github/tasks.toml, only: rag }
+          - { file: benchmark/github/tasks.toml, only: istakip }
+          - { file: benchmark/github/tasks.toml, only: gateway }
+          - { file: benchmark/github/tasks.toml, only: kelime }
+          - { file: benchmark/github/tasks.toml, only: iot }
+          - { file: benchmark/github/tasks.toml, only: staj }
+          - { file: benchmark/github/tasks.toml, only: su-server }
+          - { file: benchmark/github/tasks.toml, only: kargo }
+          - { file: benchmark/github/tasks.toml, only: tuglang }
+          - { file: benchmark/github/tasks.toml, only: mobil }
+          - { file: benchmark/github/tasks.toml, only: alien }
+    env:
+      ONLY: ${{ matrix.only }}
+      FILE: ${{ matrix.file }}
+      OLLAMA_KEEP_ALIVE: 6h
+      OLLAMA_MAX_LOADED_MODELS: "3"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e . flask pytest
+      - name: Start Ollama and download the models
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          for i in $(seq 30); do curl -sf localhost:11434/api/tags >/dev/null && break; sleep 1; done
+          echo "$MODELS" | tr ',' '\n' | while read -r m; do ollama pull "$m"; done > /dev/null 2>&1
+          ollama list
+      - name: Run
+        timeout-minutes: 335  # what is done by then is still uploaded
+        run: |
+          mkdir -p out
+          tokenwise benchmark-models "$FILE" --models "$MODELS" --repeat "$REPEAT" \
+            --only "$ONLY" -o out/models.md --json-out "out/${ONLY:-shop}.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: models-${{ matrix.only || 'shop' }}
+          path: out/*.json
+
+  summary:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e .
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: models-*
+          path: parts
+      - run: python benchmark/merge_models.py parts "$MODELS" | tee -a "$GITHUB_STEP_SUMMARY"
