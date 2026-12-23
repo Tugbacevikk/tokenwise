@@ -16,7 +16,7 @@ from .focus import focused_view
 from .guard import problems as guard_problems
 from .llm import LLM, Reply
 from .lookup import resolve_path
-from .prompts import EDITOR_SYSTEM
+from .prompts import EDIT_REMINDER, EDITOR_SYSTEM
 from .selector import is_safe_path, normalize_path
 from .textio import NotTextError, Style, read_source, read_style, write_source
 
@@ -41,6 +41,10 @@ _WHOLE_FILE = re.compile(
 )
 # "# ... rest unchanged": a shortened file, which must not replace the real one.
 _ELIDED = re.compile(r"^\s*(?:#|//|/\*)?\s*(?:\.\.\.|…|⋯)", re.M)
+
+
+UNNAMED = "?"  # an edit block that came without a path
+NOTHING_CHANGED = "the edit changed nothing"
 
 
 class CheckOutcome(Protocol):
@@ -125,6 +129,28 @@ def parse_edits(text: str, default_path: str | None = None) -> list[Edit]:
             continue
         edits.append(Edit(path, match.group("search"), match.group("replace")))
     return edits
+
+
+def place_edits(edits: list[Edit], sent: list[str], root: Path, all_files: list[str]) -> list[Edit]:
+    """Gives a block whose path does not exist to the one shown file its SEARCH lines are in.
+    Small models invent paths or copy one from an example, while the edit itself is right. A
+    block without a path and without SEARCH lines has nothing to go by and is dropped."""
+    texts = {p: read_source(root / p, strict=False) for p in sent if (root / p).is_file()}
+    placed = []
+    for edit in edits:
+        if edit.path not in all_files and not edit.whole:
+            if edit.search.strip():
+                fits = [p for p, text in texts.items() if _found_once(text, edit)]
+                edit.path = fits[0] if len(fits) == 1 else edit.path
+            elif edit.path == UNNAMED:
+                continue
+        placed.append(edit)
+    return placed
+
+
+def _found_once(text: str, edit: Edit) -> bool:
+    return (len(_line_matches(text, edit.search)) == 1
+            or _replace_ignoring_indent(text, edit.search, edit.replace) is not None)  # fmt: skip
 
 
 def parse_whole_file(text: str, sent: list[str], root: Path, all_files: list[str]) -> Edit | None:
@@ -308,6 +334,7 @@ def build_prompt(
         parts += ["", "Other project files (ask with NEED_FILES if needed):", ", ".join(others)]
     if feedback:
         parts += ["", feedback]
+    parts += ["", EDIT_REMINDER.format(path=paths[0])]
     return "\n".join(parts)
 
 
@@ -362,10 +389,11 @@ def propose(
                 feedback = ""
                 continue
             attempts += 1
-            edits = parse_edits(reply.text, paths[0] if len(paths) == 1 else None)
+            edits = parse_edits(reply.text, paths[0] if len(paths) == 1 else UNNAMED)
             for edit in edits:  # e.g. "path/to/predict.py" copied from the instructions
                 if edit.path not in all_files:
                     edit.path = resolve_path(resolve_path(edit.path, paths), all_files)
+            edits = place_edits(edits, paths, settings.root, all_files)
             if not edits:
                 whole = parse_whole_file(reply.text, [p for p in paths if p not in focus],
                                          settings.root, all_files)  # fmt: skip
@@ -393,8 +421,13 @@ def propose(
                     "SEARCH must still match the ORIGINAL files above."
                 )
                 continue
+            if not changes:
+                last_problem = NOTHING_CHANGED
+                feedback = ("Your edit left the file as it was: the part after ======= must differ"
+                            " from the SEARCH part. Write the changed lines there.")  # fmt: skip
+                continue
             proposal = Proposal(changes, replies, paths, model=model)
-            if verify is None or not changes:
+            if verify is None:
                 return proposal
             check = verify(changes)
             if getattr(check, "skipped", False):  # could not run here: offer it unverified
@@ -414,6 +447,8 @@ def propose(
         last.replies = replies
         last.error = f"the check still fails after trying {tried}"
         return last
+    if last_problem == NOTHING_CHANGED:
+        return Proposal([], replies, paths, error=NOTHING_CHANGED)
     detail = f"; last problem: {last_problem}" if last_problem else ""
     return Proposal([], replies, paths, error=f"no applicable edit from {tried}{detail}")
 

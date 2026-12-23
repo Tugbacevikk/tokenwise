@@ -25,6 +25,10 @@ def _print_outcome(label: str, task, outcome) -> None:
     console.print(
         f"{label}: {status} · {format_usd(outcome.result.cost)}{mark[outcome.passed]}{broke}"
     )
+    if not outcome.result.ok and outcome.result.replies:  # what did the model say instead?
+        last = outcome.result.replies[-1]
+        console.print(f"[dim]last reply ({last.role}, {last.model}):[/]")
+        console.print(last.text[:1500] or "(empty)", markup=False, highlight=False)
     if outcome.passed is False and outcome.result.ok:
         for change in outcome.result.changes:
             console.print(change.diff, markup=False, highlight=False)
