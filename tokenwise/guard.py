@@ -29,6 +29,47 @@ def _top_names(tree: ast.Module) -> set[str]:
     return names
 
 
+def _methods(tree: ast.Module) -> set[str]:
+    """`Cart.total` for every method of a top-level class."""
+    return {
+        f"{node.name}.{item.name}"
+        for node in tree.body
+        if isinstance(node, ast.ClassDef)
+        for item in node.body
+        if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+
+
+def _lost_methods(old: str, new: str) -> set[str]:
+    """Methods the change removed, unless another class of the file still has that name."""
+    try:
+        before, after = _methods(ast.parse(old)), _methods(ast.parse(new))
+    except SyntaxError:
+        return set()
+    kept = {name.split(".")[1] for name in after}
+    return {name for name in before - after if name.split(".")[1] not in kept}
+
+
+def _method_problems(root: Path, change, all_files: list[str], changes: list) -> list[str]:
+    """A removed method that code still calls as `.name(`."""
+    found = []
+    texts = {c.path: c.new for c in changes}
+    for full in sorted(_lost_methods(change.old or "", change.new)):
+        name = full.split(".")[1]
+        if name.startswith("__"):
+            continue
+        call = re.compile(rf"\.{re.escape(name)}\(")
+        for path in [change.path, *(f for f in all_files if f != change.path)]:
+            if not path.endswith(".py"):
+                continue
+            text = texts[path] if path in texts else read_source(root / path, strict=False)
+            if call.search(text) and (path == change.path or full.split(".")[0] in text
+                                      or full.split(".")[0].lower() in text):  # fmt: skip
+                found.append(f"{change.path}: you removed `{full}`, but {path} still calls it")
+                break
+    return found
+
+
 def _used_names(tree: ast.Module) -> set[str]:
     return {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
 
@@ -69,6 +110,8 @@ def problems(root: Path, changes: list, all_files: list[str]) -> list[str]:
             continue
         own, removed = _python_problems(change.path, change.old, change.new)
         found += own
+        if change.old is not None:
+            found += _method_problems(root, change, all_files, changes)
         if removed:
             removed_by_file[change.path] = removed
 

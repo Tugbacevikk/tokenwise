@@ -12,11 +12,12 @@ from typing import Protocol
 
 from .budget import RequestBudgetExceeded
 from .config import Settings
+from .effect import doubts
 from .focus import focused_view
 from .guard import problems as guard_problems
-from .llm import LLM, Reply
+from .llm import LLM, ContextTooLongError, Reply
 from .lookup import resolve_path
-from .prompts import EDIT_REMINDER, EDITOR_SYSTEM
+from .prompts import EDIT_REMINDER, EDITOR_SYSTEM, NEW_FILE_REMINDER
 from .selector import is_safe_path, normalize_path
 from .textio import NotTextError, Style, read_source, read_style, write_source
 
@@ -138,7 +139,10 @@ def place_edits(edits: list[Edit], sent: list[str], root: Path, all_files: list[
     texts = {p: read_source(root / p, strict=False) for p in sent if (root / p).is_file()}
     placed = []
     for edit in edits:
-        if edit.path not in all_files and not edit.whole:
+        if edit.path in sent and edit.path not in texts:
+            edit.search = ""  # a new file has no lines to find, whatever the model put there
+            edit.replace = edit.replace.lstrip("\n")
+        elif edit.path not in all_files and not edit.whole:
             if edit.search.strip():
                 fits = [p for p, text in texts.items() if _found_once(text, edit)]
                 edit.path = fits[0] if len(fits) == 1 else edit.path
@@ -334,7 +338,8 @@ def build_prompt(
         parts += ["", "Other project files (ask with NEED_FILES if needed):", ", ".join(others)]
     if feedback:
         parts += ["", feedback]
-    parts += ["", EDIT_REMINDER.format(path=paths[0])]
+    reminder = EDIT_REMINDER if (root / paths[0]).is_file() else NEW_FILE_REMINDER
+    parts += ["", reminder.format(path=paths[0])]
     return "\n".join(parts)
 
 
@@ -361,6 +366,8 @@ def propose(
     feedback = ""
     last_problem = ""
     last: Proposal | None = None
+    doubtful: Proposal | None = None  # applies, but seems to miss the request
+    before_growth: tuple[list[str], dict[str, list[str]]] | None = None
     for model in models:
         attempts = 0
         while attempts < ATTEMPTS_PER_MODEL:
@@ -375,7 +382,16 @@ def propose(
                     max_tokens=settings.max_output_tokens,
                 )
             except RequestBudgetExceeded as exc:  # the ceiling ends escalation here
-                return _out_of_budget(last, replies, paths, str(exc))
+                return _out_of_budget(last or doubtful, replies, paths, str(exc))
+            except ContextTooLongError:
+                if before_growth is None:
+                    raise
+                paths, focus = before_growth  # take back the files it asked for
+                before_growth = None
+                attempts += 1
+                feedback = ("The file you asked for is too large to show in full. Make the change"
+                            " with what is shown above.")  # fmt: skip
+                continue
             reply.role = "editor"
             replies.append(reply)
 
@@ -383,7 +399,8 @@ def propose(
             needed = [p for p in asked if p in all_files and p not in paths]
             unfocus = [p for p in asked if p in focus]
             if needed or unfocus:
-                paths += needed
+                before_growth = list(paths), dict(focus)
+                paths = paths + needed
                 for p in unfocus:
                     del focus[p]  # it wants the whole file
                 feedback = ""
@@ -427,6 +444,13 @@ def propose(
                             " from the SEARCH part. Write the changed lines there.")  # fmt: skip
                 continue
             proposal = Proposal(changes, replies, paths, model=model)
+            unsure = doubts(request, settings.root, changes, all_files)
+            if unsure and verify is None:
+                doubtful = proposal
+                feedback = ("Your previous change applied, but it seems to miss the request: "
+                            + "; ".join(unsure) + ". Write a change that does what the request"
+                            " asks. SEARCH must still match the ORIGINAL files above.")  # fmt: skip
+                continue
             if verify is None:
                 return proposal
             check = verify(changes)
@@ -447,6 +471,9 @@ def propose(
         last.replies = replies
         last.error = f"the check still fails after trying {tried}"
         return last
+    if doubtful is not None:  # nobody did better: let the user judge it
+        doubtful.replies = replies
+        return doubtful
     if last_problem == NOTHING_CHANGED:
         return Proposal([], replies, paths, error=NOTHING_CHANGED)
     detail = f"; last problem: {last_problem}" if last_problem else ""

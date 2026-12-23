@@ -21,6 +21,9 @@ Rules:
 - Write the minimum code. Do not add features, refactors, comments or tests nobody asked for.
 - Reuse existing functions and installed or standard libraries instead of new helpers.
 - Never rewrite a whole file. Change only the lines that must change.
+- To add code, put one existing neighbouring line in SEARCH and repeat it unchanged after \
+=======, next to the new lines. A line you leave out there is deleted.
+- If the request needs changes in several places, write one block for each.
 - Reply ONLY with edit blocks. No explanations before or after them.
 
 Edit block format, one per change. <path> stands for the file's path exactly as shown with the \
@@ -45,6 +48,12 @@ EDIT_REMINDER = """Now write the edit. Start your reply like this, and copy the 
 from the file above:
 {path}
 <<<<<<< SEARCH"""
+
+NEW_FILE_REMINDER = """Now write the new file. Start your reply like this, with nothing between \
+the first two marker lines:
+{path}
+<<<<<<< SEARCH
+======="""
 
 
 # The usual way people use a model for code, kept as the benchmark's point of comparison:
