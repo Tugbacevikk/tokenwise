@@ -6,6 +6,7 @@ import ast
 import os
 import re
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 from .config import Settings
@@ -253,14 +254,27 @@ def _render(entries: list[tuple[str, str, list[str], bool]], level: int) -> str:
     return "\n".join(blocks)
 
 
+@lru_cache(maxsize=20_000)
+def _read_outline(path: Path, rel: str, mtime_ns: int, size: int) -> tuple[int, tuple[str, ...]]:
+    source = path.read_text("utf-8", errors="replace")
+    return source.count("\n") + 1, tuple(outline(rel, source))
+
+
+def file_outline(root: Path, rel: str) -> tuple[int, tuple[str, ...]]:
+    """A file's line count and outline, read again only when the file has changed. The map is
+    built for every request, and on a project of thousands of files that took seconds."""
+    path = root / rel
+    stat = path.stat()
+    return _read_outline(path, rel, stat.st_mtime_ns, stat.st_size)
+
+
 def fit_map(settings: Settings, files: list[str]) -> tuple[str, str]:
     """The most detailed map within settings.map_max_tokens, and the name of its level."""
     entries = []
     for rel in files:
-        source = (settings.root / rel).read_text("utf-8", errors="replace")
-        lines = source.count("\n") + 1
+        lines, symbols = file_outline(settings.root, rel)
         title = f"{rel} [large: {lines} lines]" if lines > settings.focus_lines else rel
-        entries.append((rel, title, outline(rel, source), is_test_file(rel)))
+        entries.append((rel, title, list(symbols), is_test_file(rel)))
     text = ""
     for level, name in enumerate(LEVELS):
         text = _render(entries, level)

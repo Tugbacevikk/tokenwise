@@ -7,6 +7,16 @@ a change that breaks existing use bumps major.
 
 First release.
 
+- A file the request names ("static/widget.js: ...") is always selected, whatever the selector
+  model answers. Without a model, 13 of the 20 GitHub tasks found their file before, all 20 now.
+- Benchmark: file selection recall (`files` in a task), `NEED_FILES` use and success, and the
+  cost of attempts that were thrown away. `tokenwise benchmark-models` runs the same tasks with
+  each model alone and with the ladder, and shows success, cost and time together.
+- `benchmark/check_quality.py` breaks the reference solutions on purpose to test the tasks'
+  checks. They noticed 72% of the mistakes; nine were rewritten to test behaviour, now 94%.
+- The project map is no longer rebuilt from scratch for every request: on Django (3,047 files)
+  2.3 s became 0.04 s. `benchmark/scale.py` measures this.
+
 - Web page rebuilt around what the user wants to do: a start screen with four tasks, separate
   pages for project health, release risk and spending, one input with the rarely used settings
   tucked away, everything in Turkish, dark mode and phone layout. A missing model is reported

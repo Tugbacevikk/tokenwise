@@ -7,6 +7,9 @@
 #
 # Replace these examples with ~20 real tasks from your own projects for meaningful numbers.
 #
+# files    optional: the existing files a right change needs. Lets the benchmark measure whether
+#          they were selected (recall).
+#
 # suite    the project's own tests, run before and after the change: passing before and failing
 #          after counts as a regression even when the task's check passed. Set it per task, or
 #          once here for every task.
@@ -17,18 +20,21 @@ name = "typo"
 project = "projects/shop"
 request = "Fix the typo in the error message Cart.add raises for a non-positive quantity."
 check = "{python} -m pytest -q -p no:cacheprovider {checks}/test_typo.py"
+files = ["cart.py"]
 
 [[task]]
 name = "discount"
 project = "projects/shop"
 request = "Add Cart.apply_discount(percent) that lowers total() by that percent; reject values outside 0-100 with ValueError."
 check = "{python} -m pytest -q -p no:cacheprovider {checks}/test_discount.py"
+files = ["cart.py"]
 
 [[task]]
 name = "remove-missing"
 project = "projects/shop"
 request = "Cart.remove should raise KeyError('not in cart: <sku>') when the item is not in the cart."
 check = "{python} -m pytest -q -p no:cacheprovider {checks}/test_remove_missing.py"
+files = ["cart.py"]
 
 [[task]]
 name = "format-price"
@@ -41,3 +47,4 @@ name = "restock-validation"
 project = "projects/shop"
 request = "Catalog.restock must raise ValueError when amount is zero or negative."
 check = "{python} -m pytest -q -p no:cacheprovider {checks}/test_restock.py"
+files = ["catalog.py"]

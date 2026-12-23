@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
 from .config import Settings
-from .repo_map import outline
+from .repo_map import file_outline, outline
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?")
 _DEFINED = re.compile(
@@ -21,15 +22,20 @@ _DEFINED = re.compile(
     r"(?:\([^)]*\)\s*)?(\w+)"
 )
 _METHOD = re.compile(r"^\s+(\w+)\(")
+_FILE_NAME = re.compile(r"[\w./\\-]*\w\.[A-Za-z]\w*")
 MIN_NAME = 4
 MAX_FILES_PER_NAME = 3
 
 
 def definitions(path: str, source: str) -> dict[str, str]:
     """Names defined in a file -> the symbol to focus on ("name" or "Class.method")."""
+    return _named(outline(path, source))
+
+
+def _named(symbols: Iterable[str]) -> dict[str, str]:
     found: dict[str, str] = {}
     owner = ""
-    for line in outline(path, source):
+    for line in symbols:
         nested = line.startswith(" ")
         match = _DEFINED.search(line) or _METHOD.match(line)
         if not match:
@@ -54,8 +60,7 @@ def mentioned_targets(request: str, settings: Settings, files: list[str]) -> lis
         return []
     where: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for rel in files:
-        source = (settings.root / rel).read_text("utf-8", errors="replace")
-        for name, symbol in definitions(rel, source).items():
+        for name, symbol in _named(file_outline(settings.root, rel)[1]).items():
             if name in words or symbol in words:
                 where[name].append((rel, symbol))
     targets = []
@@ -63,6 +68,18 @@ def mentioned_targets(request: str, settings: Settings, files: list[str]) -> lis
         if len(where[name]) <= MAX_FILES_PER_NAME:
             targets += where[name]
     return list(dict.fromkeys(targets))
+
+
+def named_files(request: str, files: list[str]) -> list[str]:
+    """Files the request names outright: "static/widget.js", or "app.py" when at most a few
+    files are called that."""
+    found: list[str] = []
+    for token in _FILE_NAME.findall(request):
+        name = token.replace("\\", "/").removeprefix("./").strip("/")
+        same = [f for f in files if f == name] or [f for f in files if f.endswith("/" + name)]
+        if len(same) <= MAX_FILES_PER_NAME:
+            found += same
+    return list(dict.fromkeys(found))
 
 
 def resolve_path(path: str, known: list[str]) -> str:

@@ -253,6 +253,18 @@ Her çalıştırma şunları ölçer:
 | Süre | Görev başına ortanca süre (sn) |
 | Model çağrısı, yükseltme | Kaç çağrı yapıldı; yönlendirici daha güçlü bir modele geçmek zorunda kaldı mı (`↑`) |
 
+| Dosya seçimi | `files` yazılan görevlerde gereken dosyaların yüzde kaçı seçildi (recall): yalnız seçici model, istekte adı geçen dosyalar eklenince ve `NEED_FILES` sonrasında |
+| `NEED_FILES` | Düzenleyici kaç kez eksik dosya istedi, aldı mı, isteyince görev çözüldü mü |
+| Atılan denemeler | Sonucu kullanılmayan model çağrılarının maliyeti: ucuz modelle başlamanın gerçek bedeli |
+
+**Modelleri yan yana ölçmek.** Ucuz model başarısız olup iş güçlü modele geçerse toplam tutar beklenenden yüksek çıkabilir. Bunu görmek için aynı görevler her modelle tek başına ve bir de merdivenle (ucuzdan başla, olmazsa yükselt) çalıştırılır; başarı (%95 aralığıyla), maliyet ve süre tek tabloda çıkar:
+
+```bash
+tokenwise benchmark-models benchmark/github/tasks.toml --models kucuk,orta,buyuk --repeat 3
+```
+
+**Kontrollerin kalitesi.** Testten geçen bir değişiklik yine de yanlış olabilir. `python benchmark/check_quality.py` doğru çözümleri bilerek küçük küçük bozar ve kontrolün bunu fark edip etmediğine bakar; sonuç [`benchmark/github/check-quality.md`](benchmark/github/check-quality.md) dosyasında.
+
 Modeller her seferinde aynı cevabı vermez. Bu yüzden `--repeat` ile her görev birkaç kez çalıştırılınca çözülme oranının çalıştırmalar arasında ne kadar oynadığı da yazılır, örneğin "%60–%80". İki sürüm arasındaki fark bu aralıktan küçükse, `--compare` tablosu onu gürültü sayar.
 
 Görev kodu bir klasörden (`project = "..."`) ya da GitHub'dan sabit bir commit'ten (`repo = "sahip/ad"`, `ref = "<commit>"`, isteğe bağlı `subdir`) gelebilir; GitHub projeleri ilk kullanımda `.repos/` altına indirilir. `benchmark/` klasöründe örnek bir proje (`projects/shop`) ve 5 görev var; her görevin kontrolü değişiklikten önce başarısız olur. Anlamlı sonuç için bunları kendi projelerinden ~20 gerçek görevle değiştir. Görev biçimi:
@@ -303,7 +315,7 @@ Her turda başarısız görevlerin değişikliklerine ve hata çıktılarına ba
 | --- | ---: | ---: | ---: |
 | Giriş tokeni | 1.763.113 | 95.374 | −95% |
 | Çıkış tokeni | 70.837 | 1.903 | −97% |
-| Maliyet ($) | 4,23 | 0,09 | −98% |
+| Maliyet ($) | 4,23 | 0,13 | −97% |
 
 Nasıl hesaplandı:
 - İki yöntem de tokenwise'ın gerçek kodundan geçti: harita, seçici istemi, yönlendirici, odaklı görünüm, edit ayrıştırma ve baseline istemi.
@@ -324,9 +336,10 @@ Buradaki ve [docs/measurements.md](docs/measurements.md)'deki sayılar projenin 
 
 - **Yerel model denemesi (15/18):**
   - Tek bir bilgisayarda, tek seferlik bir çalıştırma; güven aralığı yok.
+  - O gün kullanılan kontrol betikleri zayıftı: bilerek bozulmuş çözümlerin yalnızca %72'sini yakalıyorlardı. Betikler 23 Aralık 2026'da güçlendirildi (%94); 15/18 yeni betiklerle tekrar ölçülmedi ve daha düşük çıkabilir.
   - Görevleri ve kontrol betiklerini tokenwise'ı geliştirenler yazdı; görevler de kendi projelerinden alındı.
   - Üç turun arasında tokenwise bu görevlerdeki hatalara göre düzeltildi. Yani son tur, aynı görevlere göre iyileştirilmiş bir sürümü ölçüyor; yeni görevlerde başarı daha düşük olabilir.
-- **Maliyet tahmini (−98%):** Model çağrılmadan, elle yazılmış en iyi cevapla hesaplandı (yukarıdaki "Neyi göstermiyor" listesi). Gerçek kullanımdaki tasarruf daha az olacaktır.
+- **Maliyet tahmini (−97%):** Model çağrılmadan, elle yazılmış en iyi cevapla hesaplandı (yukarıdaki "Neyi göstermiyor" listesi). Gerçek kullanımdaki tasarruf daha az olacaktır.
 - **Risk skoru (AUC 0,68–0,77):**
   - "Sorunlu commit" etiketi bir varsayıma dayanıyor: sonraki 20 commit içinde aynı koda dokunan bir hata düzeltmesi. Bu etiket gerçek hataları tam yansıtmaz.
   - Ölçüm 10 açık kaynak depoda yapıldı. Başka dillerde ve şirket içi kodda sonuç farklı olabilir.

@@ -1,8 +1,10 @@
 """Shared by the check scripts. They run inside a copy of the project (cwd = its root)."""
 
+import ast
+import builtins
 import importlib
-import shutil
 import importlib.util
+import shutil
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -49,3 +51,26 @@ def require(*tools: str) -> None:
     if missing:
         print(f"SKIP: not installed: {', '.join(missing)}")
         sys.exit(77)
+
+
+def functions_of(path: str, **given) -> dict:
+    """The file's functions (without decorators) and simple constants, runnable without its
+    imports or server: every other name is a MagicMock, except the ones in `given`."""
+    tree = ast.parse(source(path))
+    body = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            node.decorator_list = []
+            node.returns = None
+            for arg in ast.walk(node.args):
+                if isinstance(arg, ast.arg):
+                    arg.annotation = None
+            body.append(node)
+        elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant):
+            body.append(node)
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    space = {n: MagicMock(name=n) for n in names if not hasattr(builtins, n)}
+    space.update(given)
+    exec(compile(ast.Module(body, []), path, "exec"), space)
+    space.update(given)
+    return space

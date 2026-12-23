@@ -29,9 +29,10 @@ from pathlib import Path
 
 from .checker import copy_project, run_command
 from .config import Settings
-from .editor import Change, EditError, apply_changes, resolve
+from .editor import Change, EditError, apply_changes, parse_need_files, resolve
 from .llm import LLM
 from .pipeline import Result, run
+from .pricing import reply_cost
 from .prompts import BASELINE_SYSTEM
 from .repo_map import list_source_files
 from .textio import read_source
@@ -50,6 +51,7 @@ class Task:
     request: str
     check: str = ""
     suite: str = ""  # the project's own tests: a pass before and a fail after = regression
+    files: tuple[str, ...] = ()  # the files a right answer must see, to measure selection
 
 
 @dataclass
@@ -77,6 +79,26 @@ class Outcome:
         """The edit came from a stronger model than the router started with."""
         r = self.result
         return bool(r.model and r.models and r.model != r.models[0])
+
+    @property
+    def asked(self) -> list[str]:
+        """Files the editor asked for with NEED_FILES: what the chosen context lacked."""
+        found = [p for r in self.result.replies if r.role == "editor"
+                 for p in parse_need_files(r.text)]  # fmt: skip
+        return list(dict.fromkeys(found))
+
+    def recall(self, shown: list[str]) -> float | None:
+        """The share of the task's needed files that are in `shown`; None if not declared."""
+        needed = self.task.files
+        return sum(f in shown for f in needed) / len(needed) if needed else None
+
+    @property
+    def cost_before_escalation(self) -> float:
+        """Editor calls to models whose change was not the one kept: the price of starting
+        cheap. All editor calls count when no change came out."""
+        r = self.result
+        return sum(reply_cost(x, r.prices) for x in r.replies
+                   if x.role == "editor" and (not r.ok or x.model != r.model))  # fmt: skip
 
 
 REPOS_DIR = ".repos"
@@ -136,7 +158,8 @@ def load_tasks(path: Path) -> list[Task]:
         if not project.is_dir():
             raise ValueError(f"task {name}: project folder {project} does not exist")
         tasks.append(Task(name, project, item["request"], item.get("check", ""),
-                          item.get("suite", data.get("suite", ""))))  # fmt: skip
+                          item.get("suite", data.get("suite", "")),
+                          tuple(item.get("files", []))))  # fmt: skip
     if not tasks:
         raise ValueError(f"{path}: no [[task]] entries")
     return tasks
@@ -267,7 +290,73 @@ def totals(outcomes: list[Outcome], method: str) -> dict:
         "median_seconds": statistics.median([o.seconds for o in mine]) if mine else 0.0,
         "calls": sum(o.calls for o in mine),
         "escalated": sum(o.escalated for o in mine),
+        "cost_before_escalation": sum(o.cost_before_escalation for o in mine),
     }
+
+
+def selection_stats(outcomes: list[Outcome]) -> dict:
+    """Did the editor see the right files? Three points: the selector model alone, after the
+    files the request names were added, and after NEED_FILES. And did asking for files help?"""
+    mine = [o for o in outcomes if o.method == "tokenwise"]
+    known = [o for o in mine if o.task.files and o.result.replies]
+
+    def mean(values: list[float | None]) -> float | None:
+        found = [v for v in values if v is not None]
+        return sum(found) / len(found) if found else None
+
+    def solved(group: list[Outcome]) -> list[int]:
+        checked = [o for o in group if o.passed is not None]
+        return [sum(bool(o.passed) for o in checked), len(checked)]
+
+    asked = [o for o in mine if o.asked]
+    full = [o for o in known if o.recall(o.result.selected) == 1]
+    return {
+        "measured": len(known),
+        "recall_selector": mean([o.recall(o.result.picked) for o in known]),
+        "recall_selected": mean([o.recall(o.result.selected) for o in known]),
+        "recall_final": mean([o.recall(o.result.files) for o in known]),
+        "precision": mean([
+            sum(f in o.task.files for f in o.result.selected) / len(o.result.selected)
+            for o in known if o.result.selected
+        ]),
+        "all_files_found": len(full),
+        "solved_when_found": solved(full),
+        "solved_when_missed": solved([o for o in known if o not in full]),
+        "need_files_runs": len(asked),
+        "need_files_granted": sum(any(f not in o.result.selected for f in o.result.files)
+                                  for o in asked),
+        "solved_after_asking": solved(asked),
+        "solved_without_asking": solved([o for o in mine if not o.asked]),
+    }  # fmt: skip
+
+
+def selection_markdown(outcomes: list[Outcome]) -> str:
+    s = selection_stats(outcomes)
+
+    def share(value: float | None) -> str:
+        return "–" if value is None else f"{value:.0%}"
+
+    def of(pair: list[int]) -> str:
+        return f"{pair[0]}/{pair[1]}" if pair[1] else "–"
+
+    lines = ["", "## File selection", "", "| | |", "| --- | ---: |"]
+    if s["measured"]:
+        lines += [
+            f"| Runs whose needed files are known | {s['measured']} |",
+            f"| Recall, selector model alone | {share(s['recall_selector'])} |",
+            f"| Recall with the files the request names | {share(s['recall_selected'])} |",
+            f"| Recall after NEED_FILES | {share(s['recall_final'])} |",
+            f"| Precision of the selection | {share(s['precision'])} |",
+            f"| Solved when every needed file was selected | {of(s['solved_when_found'])} |",
+            f"| Solved when one was missed | {of(s['solved_when_missed'])} |",
+        ]
+    lines += [
+        f"| Runs that asked with NEED_FILES | {s['need_files_runs']} |",
+        f"| … and got a file they lacked | {s['need_files_granted']} |",
+        f"| Solved after asking | {of(s['solved_after_asking'])} |",
+        f"| Solved without asking | {of(s['solved_without_asking'])} |",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def run_rates(outcomes: list[Outcome]) -> list[float]:
@@ -301,6 +390,12 @@ def to_json(outcomes: list[Outcome]) -> dict:
                 "route": o.result.route,
                 "escalated": o.escalated,
                 "calls": o.calls,
+                "picked": o.result.picked,
+                "selected": o.result.selected,
+                "files": o.result.files,
+                "asked": o.asked,
+                "recall": o.recall(o.result.selected),
+                "cost_before_escalation": round(o.cost_before_escalation, 6),
                 "cost": round(o.result.cost, 6),
                 "input": o.result.usage.input_tokens + o.result.usage.cache_read_tokens,
                 "output": o.result.usage.output_tokens,
@@ -310,6 +405,7 @@ def to_json(outcomes: list[Outcome]) -> dict:
             for o in outcomes
         ],  # fmt: skip
         "totals": {m: totals(outcomes, m) for m in methods},
+        "selection": selection_stats(outcomes),
     }
 
 
@@ -448,5 +544,7 @@ def markdown(outcomes: list[Outcome]) -> str:
         numeric("Median time (s)", "median_seconds", ".1f"),
         numeric("Model calls", "calls", ","),
         row("Escalations", [str(stats[m]["escalated"]) for m in methods]),
+        numeric("Cost of attempts that were not kept ($)", "cost_before_escalation", ".4f"),
     ]
-    return "\n".join(lines) + "\n" + details(outcomes)
+    selection = selection_markdown(outcomes) if "tokenwise" in methods else ""
+    return "\n".join(lines) + "\n" + selection + details(outcomes)

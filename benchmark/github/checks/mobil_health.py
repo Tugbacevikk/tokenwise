@@ -6,15 +6,9 @@ from _helpers import load_file, stub_missing
 stub_missing("cv2")
 try:
     import flask  # noqa: F401
-except ImportError:
-    import ast
-    from _helpers import source
-
-    tree = ast.parse(source("app.py"))
-    assert any(
-        "/api/health" in ast.unparse(n) for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
-    )
-    sys.exit(0)
+except ImportError:  # reading the code would not show whether the answer is right
+    print("SKIP: not installed: flask")
+    sys.exit(77)
 stub_missing("flask_cors", "flask_socketio")
 m = load_file("app.py")
 data = m.app.test_client().get("/api/health").get_json()
