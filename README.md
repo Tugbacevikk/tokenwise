@@ -92,7 +92,28 @@ To get the risk report as a comment on every pull request, copy
 [`examples/github/tokenwise.yml`](https://github.com/Tugbacevikk/tokenwise/blob/main/examples/github/tokenwise.yml)
 into `.github/workflows/`. It needs no API key.
 
-<!-- results -->
+## How well does it work?
+
+Measured on 23 December 2026 with small free models on GitHub's CPU machines: 11 tasks, each run
+three times per model. A task counts as solved only if its own check passes. "Before" and
+"after" are the same tasks before and after bugs this measurement uncovered were fixed.
+
+| Model | Solved before | Solved after |
+| --- | ---: | ---: |
+| qwen2.5-coder:1.5b | 0/33 | 3/33 |
+| qwen2.5-coder:3b | 9/33 | 14/33 |
+| qwen2.5-coder:7b | 4/33 | **21/33** |
+| Ladder: start small, escalate on failure | 9/33 | 18/33 |
+
+- With models this small, about one attempt in three still fails at best. Read the diff.
+- The ladder did not beat the 7b model on its own: a small model can return an edit that applies
+  but is wrong. Set `check`, so that such an edit counts as a failure.
+- The tasks were written by the project's author and the fixes were made after seeing these
+  failures, so expect less on your own code. Claude and other large models have not been
+  measured yet.
+
+With hand-written ideal answers instead of a model, 20 tasks needed 95% fewer input tokens than
+sending the whole project. That is an upper bound for the saving, not a typical result.
 
 ## Your data
 

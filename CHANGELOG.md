@@ -7,6 +7,10 @@ a change that breaks existing use bumps major.
 
 First release.
 
+- Fixed with real local models on GitHub's machines (11 tasks, three runs each): qwen2.5-coder:7b
+  went from 4/33 solved to 21/33. Models copied the example path of the instructions into their
+  answer; an edit with a wrong path now goes to the shown file its lines are in, the prompt ends
+  with the real path, and an edit that changes nothing is tried again.
 - Go and Java security rules (shell commands, SQL built from values, unsafe HTML, certificate
   checks turned off, ObjectInputStream), SQL and TLS rules for JavaScript/TypeScript, functions in
   class fields, `paths` aliases of tsconfig.json. Minified scripts are no longer reported.

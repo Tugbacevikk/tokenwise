@@ -87,7 +87,35 @@ Agent'ın 15/18 sonucu, araç o görevlerde görülen hatalara göre düzeltildi
 - **Dosya seçimi:** Modele sormadan, yalnızca istekte geçen adlarla gereken dosya 20 görevin 13'ünde bulunuyordu. Kaçan 7 görevde istek dosyanın adını açıkça yazıyordu ama araç buna bakmıyordu. Artık bakıyor: 20/20, toplam 2 fazladan dosya. Dosya ya da fonksiyon adı vermeyen isteklerde iş hâlâ modele kalır ve orada recall bilinmiyor.
 - **Büyük depo:** Django (3.047 dosya, yaklaşık 4,76 milyon token). Harita ilk seferde 2,3 sn, sonra 0,04 sn. İki sınır görüldü: harita bütçeye sığmak için yalnızca dosya yollarına iniyor, yani seçici model fonksiyon adlarını görmüyor; 2.000 dosyanın üstünde yönlendirici import grafiğini kullanmıyor.
 
-Ölçülmeyi bekleyenler (gerçek model gerekir): seçici modelin tek başına recall'u, `NEED_FILES` başarısı ve `tokenwise benchmark-models` ile üç model, üç tekrar.
+## 5. Gerçek modellerle ölçüm
+
+23 Aralık 2026, GitHub Actions makineleri (yalnızca işlemci), `.github/workflows/local-models.yml`. Hücreler üç tekrardan kaçının çözüldüğünü gösterir (önce → sonra).
+
+| Görev | 1.5b | 3b | 7b | Merdiven |
+| --- | :---: | :---: | :---: | :---: |
+| typo | 0 → 3 | 0 → 3 | 3 → 3 | 3 → 3 |
+| discount | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| remove-missing | 0 → 0 | 3 → 3 | 0 → 3 | 3 → 3 |
+| format-price | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| restock-validation | 0 → 0 | 3 → 3 | 0 → 3 | 3 → 3 |
+| iot-plant-profile | 0 → 0 | 3 → 0 | 1 → 3 | 0 → 3 |
+| mobil-health | 0 → 0 | 0 → 3 | 0 → 3 | 0 → 3 |
+| tuglang-else | 0 → 0 | 0 → 2 | 0 → 3 | 0 → 3 |
+| su-server-traversal | 0 → 0 | 0 → 0 | 0 → 3 | 0 → 0 |
+| staj-greedy-seed | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| alien-bullet-hit | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| **Toplam (33)** | 0 → 3 | 9 → 14 | 4 → 21 | 9 → 18 |
+
+Düzeltilen hatalar:
+- Modeller talimattaki örnek yolu (`src/shop/cart.py`) cevaba kopyalıyordu; doğru olabilecek değişiklik "bulunamadı" diye reddediliyordu. Artık örnek yol yok, istem gerçek yolla bitiyor ve yolu yanlış olan değişiklik, satırları hangi dosyada varsa oraya uygulanıyor.
+- Gereksiz `NEED_FILES`: modeller zaten gösterilen dosyayı istiyordu.
+- Hiçbir şeyi değiştirmeyen cevap başarısız deneme sayılmıyordu; artık yeniden deneniyor.
+
+Sınırlar:
+- Düzeltmeler bu görevlerdeki hatalar görülerek yapıldı; yeni görevlerde sonuç daha düşük olabilir.
+- 3b, `iot-plant-profile` görevinde geriledi (3 → 0).
+- Merdiven 7b'yi tek başına geçemedi: küçük model uygulanabilen ama yanlış bir değişiklik verince iş büyüğe geçmiyor. `check` komutu yazılırsa geçer; bu ölçümde yazılı değildi.
+- Kalan görevlerin (büyük projeler) ölçümü bu tablo yazılırken sürüyordu. Claude ve diğer büyük modeller ölçülmedi.
 
 ## Durum
 
@@ -97,4 +125,4 @@ Agent'ın 15/18 sonucu, araç o görevlerde görülen hatalara göre düzeltildi
 | 2. İnsan etiketleri | Tablolar hazır, gözden geçiren bekleniyor |
 | 3. Görülmemiş görevler | Gönüllü kullanıcı bekleniyor |
 | 4. Kontrol kalitesi, büyük depo | Ölçüldü (yukarıda) |
-| 4. Üç model, üç tekrar | Komut hazır, çalıştırılmadı |
+| 5. Üç model, üç tekrar | 11 görevde ölçüldü, büyük projeler sürüyor |
