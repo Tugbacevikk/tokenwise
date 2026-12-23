@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from ..repo_map import build_map, list_source_files
 from . import ServiceError
 from .assistant import CONTEXT_CHARS, INTENTS, MODEL_ERRORS, Assistant, read_context
+from .messages import turkish_error
 from .records import history_text, message
 
 # propose(request, model, files) -> (run id, Result, the proposal's diff)
@@ -79,7 +80,7 @@ def take_turn(
         else:
             new.append(_change(session, decision, files, model, propose))
     except MODEL_ERRORS as exc:
-        new.append(message("assistant", "error", str(exc)))
+        new.append(message("assistant", "error", turkish_error(str(exc)) or ""))
     session["messages"] += new
     return new, acted
 

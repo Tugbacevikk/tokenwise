@@ -42,6 +42,24 @@ _RULES = [
             "Kontrol çıktısına bakıp 'Düzelt' ile hatayı anlat."
         ),
     ),
+    (
+        re.compile(r"^(\w+_API_KEY) is not set\."),
+        lambda key: f"Yapay zekâ modeli bağlı değil: {key} tanımlı değil.",
+    ),
+    (
+        re.compile(r"^cannot reach (.+?)(?:\. Is the model server running\?.*|: (.*))$", re.S),
+        lambda server, why: (
+            f"Model sunucusuna ulaşılamadı ({server})."
+            + (f" {why}" if why else " Çalıştığından emin ol; Ollama kullanıyorsan uygulamayı aç.")
+        ),
+    ),
+    (
+        re.compile(r"^(.+) did not answer in time \(model '(.+)'\)$"),
+        lambda server, model: (
+            f"{model} zamanında cevap vermedi ({server}). Daha küçük bir model dene ya da "
+            "isteği küçült."
+        ),
+    ),
     (re.compile(r"^no applicable edit from ([^;]+)(?:; last problem: (.*))?$", re.S), _no_edit),
 ]
 

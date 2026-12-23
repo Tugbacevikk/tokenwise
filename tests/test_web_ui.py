@@ -65,8 +65,8 @@ def test_plan_thread_is_applied_in_the_browser(served):
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
-        page.wait_for_selector("#files")
-        page.click("#mode-plan")
+        page.wait_for_selector("body[data-ready='1']")
+        page.click("#intent [data-intent=plan]")
         page.fill("#input", "login güvenliği")
         page.click("#send")
         page.wait_for_selector(".plan")
@@ -74,8 +74,8 @@ def test_plan_thread_is_applied_in_the_browser(served):
         assert page.locator(".thread >> nth=1 >> button.primary").is_disabled()
 
         page.locator(".thread >> nth=0 >> button.primary").click()
-        page.wait_for_selector("text=Uygula")
-        page.click("text=Uygula")
+        page.wait_for_selector("button:has-text('Uygula')")
+        page.click("button:has-text('Uygula')")
         page.wait_for_selector("text=Uygulandı.")
         assert page.locator(".thread >> nth=1 >> button.primary").is_enabled()
         browser.close()
@@ -92,7 +92,7 @@ def open_page(browser, url):
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url)
-    page.wait_for_selector("#files")
+    page.wait_for_selector("body[data-ready='1']")
     return page, errors
 
 
@@ -111,8 +111,8 @@ def test_chat_asks_a_question_then_applies_the_change(project):
         page.wait_for_selector("text=Minimum uzunluk kaç olsun?")
         page.fill("#input", "8 karakter")
         page.click("#send")
-        page.wait_for_selector("text=Uygula")
-        page.click("text=Uygula")
+        page.wait_for_selector("button:has-text('Uygula')")
+        page.click("button:has-text('Uygula')")
         page.wait_for_selector("text=Uygulandı.")
         browser.close()
     server.should_exit = True
@@ -133,7 +133,7 @@ def test_chat_explains_without_editing(project):
         page.fill("#input", "check ne yapıyor?")
         page.click("#send")
         page.wait_for_selector("text=check True döndürüyor.")
-        assert page.locator("text=Uygula").count() == 0
+        assert page.locator("button:has-text('Uygula')").count() == 0
         browser.close()
     server.should_exit = True
     assert not errors
@@ -154,11 +154,16 @@ def test_health_findings_and_risk_in_the_browser(tmp_path):
             server.should_exit = True
             pytest.skip(f"Chromium is not installed: {exc}")
         page, errors = open_page(browser, url)
-        page.click("#scan-btn")
-        page.wait_for_selector("text=Bulguları göster")
-        assert "/100" in page.inner_text("#health-score")
-        page.click("#findings-btn")
-        page.wait_for_selector("text=Agent ile düzelt")
+        page.click("text=Projemi kontrol et")
+        page.wait_for_selector("#health-score")
+        assert "/ 100" in page.inner_text("#health-score")
+        page.click(".finding >> text=Yoksay")
+        page.click("text=Geri getir")
+        page.click("text=Düzelttir")  # the request is prepared, not sent
+        page.wait_for_selector("text=İsteği hazırladım")
+        assert "app/rules.py" in page.input_value("#input")
+        assert page.locator("#log .user").count() == 0
+        page.click("nav >> text=Yayın riski")
         page.fill("#risk-base", "main")
         page.click("#risk-btn")
         page.wait_for_selector("text=Yayın öncesi kontrol listesi")
@@ -175,9 +180,7 @@ def test_plan_threads_can_be_skipped_reopened_and_marked_done(served):
         except Exception as exc:
             pytest.skip(f"Chromium is not installed: {exc}")
         page, errors = open_page(browser, url)
-        assert page.is_visible("#intent")
-        page.click("#mode-plan")
-        assert not page.is_visible("#intent")  # the intent only means something in chat mode
+        page.click("#intent [data-intent=plan]")
         page.fill("#input", "login güvenliği")
         page.click("#send")
         page.wait_for_selector(".plan")
@@ -205,16 +208,65 @@ def test_side_by_side_toggle_and_reopened_session(project):
         page, errors = open_page(browser, url)
         page.fill("#input", "şifre uzunluğunu kontrol et")
         page.click("#send")
-        page.wait_for_selector("text=Uygula")
+        page.wait_for_selector("button:has-text('Uygula')")
+        page.click("#options-btn")
         page.check("#sbs")  # existing diffs switch to side by side
         assert page.locator("#log .sbs").count() == 1 and page.locator("#log pre.diff").count() == 0
         page.uncheck("#sbs")
         assert page.locator("#log pre.diff").count() == 1
-        page.click("text=Uygula")
+        page.click("button:has-text('Uygula')")
         page.wait_for_selector("text=Uygulandı.")
         page.reload()  # the last chat comes back; its applied proposal cannot be applied again
-        page.wait_for_selector("text=Bu öneri artık uygulanamaz")
+        page.wait_for_selector("text=Bu öneri artık kullanılamaz")
         assert page.locator("#log button:has-text('Uygula')").count() == 0
         browser.close()
     server.should_exit = True
     assert not errors
+
+
+def test_missing_model_is_explained_and_the_request_is_kept(project, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    server, url = start(create_app(project))
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            server.should_exit = True
+            pytest.skip(f"Chromium is not installed: {exc}")
+        page, errors = open_page(browser, url)
+        assert "henüz bağlı değil" in page.inner_text("#setup")
+        assert page.locator("#setup code").count() == 3
+        page.fill("#input", "şifreyi kontrol et")
+        page.click("#send")
+        page.wait_for_selector("text=Yazdığın istek duruyor")
+        assert page.input_value("#input") == "şifreyi kontrol et"
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+        page.click("text=Tekrar kontrol et")
+        page.wait_for_selector("text=Model hazır")
+        assert not page.is_visible("#setup")
+        browser.close()
+    server.should_exit = True
+    assert not errors
+
+
+def test_an_applied_change_can_be_undone_from_the_proposal(project):
+    llm = FakeLLM('["app/auth.py"]', EDIT)
+    before = (project / "app" / "auth.py").read_text("utf-8")
+    server, url = start(create_app(project, llm_factory=lambda s: llm))
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            server.should_exit = True
+            pytest.skip(f"Chromium is not installed: {exc}")
+        page, errors = open_page(browser, url)
+        page.click("#intent [data-intent=change]")
+        page.fill("#input", "şifreyi kontrol et")
+        page.click("#send")
+        page.click("button:has-text('Uygula')")
+        page.click("button.undo-last")
+        page.wait_for_selector("text=Geri alındı")
+        browser.close()
+    server.should_exit = True
+    assert not errors
+    assert (project / "app" / "auth.py").read_text("utf-8") == before

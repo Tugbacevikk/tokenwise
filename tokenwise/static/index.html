@@ -4,199 +4,280 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tokenwise</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23c15f3c%22/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Cpath d=%22M3 1h10v14l-2-1.5L9.5 15 8 13.5 6.5 15 5 13.500 3 15z%22 fill=%22%230b5d66%22/%3E%3C/svg%3E">
 <style>
   [hidden] { display: none !important; }
   :root {
-    --bg: #faf9f6; --panel: #f0eee8; --card: #ffffff; --line: #dcd8cf;
-    --text: #22201c; --muted: #7a766c; --accent: #c15f3c; --accent-soft: #f7e6de;
-    --add: #e6f4ea; --add-text: #1d6b34; --del: #fbe9e7; --del-text: #9b2c1f;
-    --ok: #1d6b34; --warn: #8a5a00; --err: #9b2c1f;
+    color-scheme: light dark;
+    --bg: #f4f7f8; --side: #e3ebed; --card: #ffffff; --line: #c9d5d9;
+    --text: #15262b; --muted: #52666d; --accent: #0b5d66; --on-accent: #ffffff; --soft: #d5e8ea;
+    --copy: #fbf0b4; --copy-text: #453a08;  /* the yellow carbon copy of a receipt */
+    --add: #dff3e4; --add-text: #14582a; --del: #fbe3e1; --del-text: #8c2318;
+    --ok: #14682f; --warn: #7d5200; --warn-bg: #fdf0d0; --err: #a32a1d;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10191c; --side: #162327; --card: #1a282d; --line: #33464d;
+      --text: #e4edef; --muted: #9db1b8; --accent: #6cc5cf; --on-accent: #08282c; --soft: #1f3f45;
+      --copy: #3b3513; --copy-text: #f3e6a4;
+      --add: #143a22; --add-text: #a9e6bb; --del: #46201c; --del-text: #ffc0b8;
+      --ok: #86d69d; --warn: #f0c469; --warn-bg: #3c3014; --err: #ff9c8f;
+    }
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; height: 100vh; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: var(--bg); color: var(--text); display: grid; grid-template-columns: 280px 1fr;
+    margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-columns: 250px minmax(0, 1fr);
+    font: 15px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    background: var(--bg); color: var(--text);
   }
-  aside {
-    background: var(--panel); border-right: 1px solid var(--line); padding: 16px;
-    overflow: auto; display: flex; flex-direction: column; gap: 14px;
-  }
-  aside h1 { font-size: 17px; margin: 0; }
-  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 4px; }
-  select, input[type=text] {
-    font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
-    background: #fff; color: var(--text); width: 100%;
-  }
-  .files { font: 12px/1.6 ui-monospace, Consolas, monospace; color: var(--muted); white-space: pre-line; word-break: break-all; max-height: 180px; overflow: auto; }
-  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
-  .bar > div { height: 100%; background: var(--accent); width: 0; }
-  .plan-link { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
-  main { display: flex; flex-direction: column; min-width: 0; }
-  #log { flex: 1; overflow: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
-  .msg { max-width: 880px; width: 100%; margin: 0 auto; }
-  .user { background: var(--accent-soft); border-radius: 14px; padding: 10px 14px; align-self: flex-end; max-width: 70%; white-space: pre-wrap; }
-  .assistant { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
-  .muted { color: var(--muted); font-size: 13px; }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: 26px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; text-wrap: balance; }
+  h2 { font-size: 17px; font-weight: 650; }
+  h3 { font-size: 15px; font-weight: 650; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .muted { color: var(--muted); font-size: 13.5px; }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
-  .file { font: 13px ui-monospace, Consolas, monospace; margin-top: 10px; font-weight: 600; }
-  pre.diff, .sbs {
-    margin: 4px 0 0; padding: 8px 0; background: #fbfaf7; border: 1px solid var(--line);
-    border-radius: 8px; overflow: auto; font: 12.5px/1.5 ui-monospace, Consolas, monospace;
-  }
-  pre.diff div { padding: 0 12px; white-space: pre; }
+  .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  button, select, input, textarea { font: inherit; color: var(--text); }
+  button { font-size: 14px; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+  button.link { border: 0; background: none; padding: 4px 0; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+  button:disabled { opacity: .5; cursor: default; }
+  select, input[type=text] { font-size: 14px; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); max-width: 100%; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+
+  /* side */
+  aside { background: var(--side); padding: 16px 12px; overflow: auto; display: flex; flex-direction: column; gap: 18px; }
+  aside label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px 4px; }
+  aside select { width: 100%; font-weight: 600; }
+  nav { display: grid; gap: 2px; }
+  nav button { display: flex; justify-content: space-between; gap: 8px; text-align: left; border: 0; background: none; padding: 9px 10px; font-size: 15px; }
+  nav button:hover:not([aria-current]) { background: var(--soft); }
+  nav button[aria-current=page] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  nav .n { font-variant-numeric: tabular-nums; opacity: .85; font-weight: 400; }
+  .history h2 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 4px 10px; }
+  .history button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history button:hover, .history button.on { background: var(--soft); }
+  .history .muted { padding: 2px 10px; }
+
+  main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .view { flex: 1; min-height: 0; overflow: auto; padding: 32px 28px; }
+  .page { max-width: 820px; margin: 0 auto; }
+  .page > p { max-width: 65ch; margin-top: 6px; }
+
+  /* work */
+  #view-work { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  #scroll { flex: 1; overflow: auto; padding: 32px 28px 20px; }
+  #log { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  #welcome, #setup { max-width: 820px; margin: 0 auto 24px; }
+  .starts { margin-top: 20px; border-top: 1px solid var(--line); }
+  .starts button { display: grid; grid-template-columns: 200px 1fr; gap: 16px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 15px 8px; font-size: 15px; }
+  .starts button:hover { background: var(--soft); }
+  .starts strong { color: var(--accent); }
+  .setup { background: var(--warn-bg); border-radius: 10px; padding: 18px 20px; }
+  .setup .option { margin-top: 14px; }
+  .cmd { display: flex; gap: 8px; align-items: stretch; margin-top: 6px; }
+  .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: pre; background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; font: 13px/1.5 var(--mono); }
+  .user { background: var(--soft); border-radius: 12px 12px 2px 12px; padding: 10px 14px; align-self: flex-end; max-width: 75%; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .assistant { width: 100%; min-width: 0; }
+  .assistant.boxed { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .q { margin: 6px 0 0 16px; }
+
+  /* proposal */
+  .proposal { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 22px; align-items: start; }
+  .receipt { background: var(--copy); color: var(--copy-text); padding: 12px 14px 20px; font-size: 13px; line-height: 1.5;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), 95% 100%, 90% calc(100% - 7px), 85% 100%, 80% calc(100% - 7px), 75% 100%, 70% calc(100% - 7px), 65% 100%, 60% calc(100% - 7px), 55% 100%, 50% calc(100% - 7px), 45% 100%, 40% calc(100% - 7px), 35% 100%, 30% calc(100% - 7px), 25% 100%, 20% calc(100% - 7px), 15% 100%, 10% calc(100% - 7px), 5% 100%, 0 calc(100% - 7px)); }
+  .receipt div { display: flex; justify-content: space-between; gap: 10px; }
+  .receipt span:last-child { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .receipt .total { border-top: 1px dashed currentColor; margin-top: 7px; padding-top: 7px; font-weight: 700; font-size: 15px; }
+  .receipt details { margin-top: 8px; }
+  .receipt summary { cursor: pointer; }
+  .file { font: 600 13px var(--mono); margin-top: 14px; overflow-wrap: anywhere; }
+  pre.diff, .sbs { margin: 6px 0 0; padding: 8px 0; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; overflow: auto; font: 12.5px/1.55 var(--mono); max-height: 420px; }
+  pre.diff div { padding: 0 12px; white-space: pre; width: max-content; min-width: 100%; }
   pre.diff .add, .cell.add { background: var(--add); color: var(--add-text); }
   pre.diff .del, .cell.del { background: var(--del); color: var(--del-text); }
   pre.diff .hunk { color: var(--muted); }
   .sbs { display: grid; grid-template-columns: 1fr 1fr; }
-  .cell { white-space: pre; padding: 0 10px; overflow: hidden; min-height: 1.5em; }
-  .cell.empty { background: #f3f1ec; }
-  details { margin-top: 6px; }
-  details pre { white-space: pre-wrap; background: #fbfaf7; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 12px/1.5 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; }
-  .plan { border: 1px solid var(--accent); border-radius: 14px; padding: 14px; background: #fffdfb; }
-  .plan-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .plan-head h3 { margin: 0; font-size: 16px; flex: 1; }
-  .thread { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; background: #fff; }
-  .thread.done { opacity: .6; }
-  .thread.skipped { opacity: .45; }
-  .thread-head { display: flex; gap: 8px; align-items: center; }
-  .num { background: var(--accent-soft); color: var(--accent); border-radius: 50%; width: 22px; height: 22px; display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; }
-  .badge { margin-left: auto; font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--panel); color: var(--muted); }
-  pre.prompt { white-space: pre-wrap; background: #fbfaf7; border-radius: 8px; padding: 10px; margin: 8px 0; font: 13.5px/1.5 system-ui, sans-serif; }
-  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-  button {
-    font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line);
-    background: #fff; color: var(--text); cursor: pointer;
-  }
-  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  button.on { background: var(--text); color: #fff; border-color: var(--text); }
-  button:disabled { opacity: .45; cursor: default; }
-  footer { border-top: 1px solid var(--line); background: var(--bg); padding: 14px 24px 18px; }
-  .composer { max-width: 880px; margin: 0 auto; }
+  .cell { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 10px; min-height: 1.55em; }
+  .cell.empty { background: var(--side); }
+  summary { cursor: pointer; }
+  details pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 10px; font: 12px/1.5 var(--mono); max-height: 280px; overflow: auto; }
+
+  /* plan */
+  .thread { border-top: 1px solid var(--line); padding: 14px 0; margin-top: 14px; }
+  .thread + .thread { margin-top: 0; }
+  .thread.done > :not(.thread-head):not(.btns), .thread.skipped > :not(.thread-head):not(.btns) { display: none; }
+  .thread-head { display: flex; gap: 10px; align-items: baseline; }
+  .thread-head strong { flex: 1; }
+  .thread .num { font-weight: 700; color: var(--accent); min-width: 1.2em; }
+  .badge { font-size: 13px; color: var(--ok); }
+  pre.prompt { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; font: inherit; }
+  .plan-chat { display: flex; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .plan-chat input { flex: 1; min-width: 0; }
+
+  /* composer */
+  footer { padding: 0 28px 18px; }
+  .composer { max-width: 820px; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .composer:focus-within { border-color: var(--accent); }
+  #input { width: 100%; min-height: 54px; max-height: 240px; resize: none; border: 0; outline: 0; background: none; padding: 4px 6px; display: block; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .row select { width: auto; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
-  .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 2px 4px 2px 10px; font: 12.5px ui-monospace, Consolas, monospace; }
-  .chip button { border: 0; background: none; padding: 0 6px; font-size: 14px; }
-  textarea {
-    width: 100%; min-height: 64px; max-height: 240px; resize: vertical; font: inherit;
-    padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; margin-top: 8px;
+  .push { margin-left: auto; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: none; padding: 7px 12px; }
+  .seg button:focus-visible { outline-offset: -3px; }
+  .seg button[aria-pressed=true] { background: var(--soft); font-weight: 600; }
+  .banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--soft); border-radius: 7px; padding: 4px 10px; margin-bottom: 8px; font-size: 14px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .chips:empty { display: none; }
+  .chip { background: var(--soft); border-radius: 6px; padding: 2px 2px 2px 9px; font: 12.5px var(--mono); overflow-wrap: anywhere; }
+  .chip button { border: 0; background: none; padding: 2px 8px; }
+  .options { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; display: grid; gap: 10px; }
+  .options label { font-size: 14px; }
+  .under { max-width: 820px; margin: 6px auto 0; min-height: 21px; display: flex; justify-content: space-between; gap: 12px; }
+
+  /* health, risk, spending */
+  .score { font-size: 60px; line-height: 1; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .score small { font-size: 20px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+  .summary { display: grid; grid-template-columns: 210px 1fr; gap: 32px; margin: 26px 0 30px; align-items: center; }
+  .meter { display: grid; grid-template-columns: 140px 1fr 36px; gap: 12px; align-items: center; padding: 3px 0; font-size: 14px; }
+  .bar { height: 8px; background: var(--side); border-radius: 4px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .bar.low > div { background: var(--err); }
+  .meter span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .finding { border-top: 1px solid var(--line); padding: 14px 0; display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+  .finding .where { font: 12.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .finding .btns { margin: 0; }
+  .sev { font-size: 13px; font-weight: 600; }
+  .sev.high { color: var(--err); } .sev.medium { color: var(--warn); } .sev.low { color: var(--muted); }
+  .section { margin-top: 30px; }
+  .reason { border-top: 1px solid var(--line); padding: 10px 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; }
+  .reason .muted { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .check { display: flex; gap: 10px; padding: 5px 0; align-items: baseline; }
+  .spend-row { display: grid; grid-template-columns: 130px 1fr 80px; gap: 12px; align-items: center; padding: 5px 0; }
+  .spend-row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 820px) {
+    body { display: flex; flex-direction: column; }
+    aside { padding: 10px 12px; gap: 8px; flex: none; max-height: 40vh; }
+    aside label { display: none; }
+    nav { display: flex; overflow-x: auto; }
+    nav button { white-space: nowrap; }
+    .history-wrap:not([open]) > div { display: none; }
+    main { flex: 1; }
+    .view, #scroll { padding: 20px 16px; }
+    footer { padding: 0 10px 10px; }
+    .starts button { grid-template-columns: 1fr; gap: 2px; }
+    .proposal, .summary { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .finding { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .user { max-width: 92%; }
+    .seg button { padding: 7px 9px; }
   }
-  .send { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; flex-wrap: wrap; }
-  .hint { color: var(--muted); font-size: 12.5px; }
-  .pre { white-space: pre-wrap; }
-  .plan-link.on { font-weight: 600; border-color: var(--accent); }
-  .q { margin: 6px 0 0; }
-  .score { font-size: 28px; font-weight: 600; line-height: 1.1; }
-  .sev { font-size: 11px; padding: 1px 7px; border-radius: 9px; margin-right: 6px; }
-  .sev.high { background: var(--del); color: var(--del-text); }
-  .sev.medium { background: #fbf1dc; color: var(--warn); }
-  .sev.low { background: var(--panel); color: var(--muted); }
-  .finding { border-top: 1px solid var(--line); padding: 8px 0; }
-  .finding:first-of-type { border-top: 0; }
-  table.risk { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
-  table.risk td, table.risk th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
-  .spark { display: flex; gap: 2px; align-items: flex-end; height: 28px; margin-top: 6px; }
-  @media (max-width: 760px) {
-    body { display: block; height: auto; }
-    aside { border-right: 0; border-bottom: 1px solid var(--line); }
-    aside .files { max-height: 90px; }
-    main { min-height: 100vh; }
-    #log { padding: 14px; }
-    footer { padding: 12px 14px; }
-    .user { max-width: 90%; }
-    .row select { max-width: 100%; }
-  }
-  .plan-chat { display: flex; gap: 8px; margin-top: 10px; }
-  .spark div { flex: 1; background: var(--accent); opacity: .55; border-radius: 2px 2px 0 0; }
+  @media (min-width: 821px) { .history-wrap > summary { display: none; } }
 </style>
 </head>
 <body>
 <aside>
   <div>
-    <h2>Proje</h2>
+    <label for="project">Proje</label>
     <select id="project"></select>
-    <div class="muted" id="sub" style="margin-top:6px"></div>
   </div>
-  <div>
-    <h2>Haftalık bütçe</h2>
-    <div class="bar"><div id="budget-bar"></div></div>
-    <div class="muted" id="budget-text"></div>
-  </div>
-  <div>
-    <h2>Maliyet (son 7 gün)</h2>
-    <div id="costs" class="muted"></div>
-  </div>
-  <div>
-    <h2>Sağlık (RepoDoctor)</h2>
-    <div class="score" id="health-score">–</div>
-    <div class="muted" id="health-sub">Henüz tarama yok.</div>
-    <div class="spark" id="health-trend"></div>
-    <div class="btns">
-      <button id="scan-btn">Tara</button>
-      <button id="findings-btn">Bulgular</button>
+  <nav aria-label="Bölümler">
+    <button data-view="work" aria-current="page">Çalış</button>
+    <button data-view="health">Proje sağlığı <span class="n" id="nav-health"></span></button>
+    <button data-view="risk">Yayın riski</button>
+    <button data-view="spend">Harcama <span class="n" id="nav-spend"></span></button>
+  </nav>
+  <details class="history-wrap" id="history">
+    <summary>Geçmiş</summary>
+    <div class="history">
+      <h2>Sohbetler</h2>
+      <button id="new-session">+ Yeni sohbet</button>
+      <div id="sessions"></div>
     </div>
-  </div>
-  <div>
-    <h2>PR riski (ReleaseGuard)</h2>
-    <input type="text" id="risk-base" placeholder="Temel dal (boş: main)">
-    <div class="btns"><button id="risk-btn">Riski hesapla</button></div>
-  </div>
-  <div>
-    <h2>Sohbetler</h2>
-    <button id="new-session" class="plan-link">+ Yeni sohbet</button>
-    <div id="sessions"></div>
-  </div>
-  <div>
-    <h2>Planlar</h2>
-    <div id="plans"></div>
-  </div>
-  <div>
-    <h2>Proje dosyaları</h2>
-    <div class="files" id="files"></div>
-  </div>
-  <div class="btns" style="margin-top:0">
-    <button id="undo">Son değişikliği geri al</button>
-  </div>
+    <div class="history" id="plans-wrap" style="margin-top:16px" hidden>
+      <h2>Planlar</h2>
+      <div id="plans"></div>
+    </div>
+  </details>
 </aside>
 
 <main>
-  <div id="log"></div>
-  <footer>
-    <div class="composer">
-      <div class="row">
-        <button id="mode-chat" class="on">Sohbet</button>
-        <button id="mode-change">Değişiklik iste</button>
-        <button id="mode-plan">Planla</button>
-        <select id="intent" title="Sohbet modunda ne yapılsın">
-          <option value="auto">Otomatik</option>
-          <option value="change">Değişiklik</option>
-          <option value="refine">Düzelt</option>
-          <option value="explain">Açıkla</option>
-          <option value="plan">Plan</option>
-        </select>
-        <span class="hint">Model:</span>
-        <select id="model"></select>
-        <label class="hint"><input type="checkbox" id="sbs"> yan yana diff</label>
-        <button id="mic">Sesle yaz</button>
-        <label class="hint"><input type="checkbox" id="speak"> yanıtı sesli oku</label>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <input type="text" id="pick" list="file-list" placeholder="Dosya ekle (boşsa seçici otomatik seçer)">
-        <datalist id="file-list"></datalist>
-      </div>
-      <div class="hint warn" id="pick-hint"></div>
-      <div class="chips" id="chips"></div>
-      <textarea id="input" placeholder="Ne değişsin? Örn: login fonksiyonuna şifre uzunluk kontrolü ekle"></textarea>
-      <div class="send">
-        <span class="hint" id="estimate">Enter gönderir, Shift+Enter yeni satır</span>
-        <div class="row">
-          <button id="estimate-btn">Tahmin et</button>
-          <button class="primary" id="send">Gönder</button>
+  <section class="view" id="view-work" aria-label="Çalış">
+    <div id="scroll">
+      <div id="setup" hidden></div>
+      <div id="welcome">
+        <h1>Projende ne yapmak istersin?</h1>
+        <p class="muted" style="margin-top:6px">İsteğini aşağıya kendi cümlenle yaz ya da buradan başla. Onay vermeden hiçbir dosyan değişmez.</p>
+        <div class="starts">
+          <button data-start="change"><strong>Bir şeyi değiştir</strong><span>Özellik ekle ya da hata düzelt. Önce farkı görür, sonra karar verirsin.</span></button>
+          <button data-start="explain"><strong>Kodu anla</strong><span>Bir dosyanın ya da fonksiyonun ne yaptığını sor. Kod değişmez.</span></button>
+          <button data-start="plan"><strong>Büyük bir işi planla</strong><span>Hedefini yaz, sırayla yapılacak küçük adımlara bölünsün.</span></button>
+          <button data-start="health"><strong>Projemi kontrol et</strong><span>Sorunları bulup önem sırasına dizer. Model kullanmaz, ücretsizdir.</span></button>
         </div>
       </div>
+      <div id="log" aria-live="polite"></div>
     </div>
-  </footer>
+    <footer>
+      <div class="composer">
+        <div class="banner" id="banner" hidden><span id="banner-text"></span><button class="link" id="banner-x">Vazgeç</button></div>
+        <label for="input" hidden>İsteğin</label>
+        <textarea id="input" aria-label="İsteğin"></textarea>
+        <div class="chips" id="chips"></div>
+        <div class="row">
+          <div class="seg" id="intent" role="group" aria-label="Ne yapılsın">
+            <button data-intent="auto" title="Yazdığına bakıp ne istediğine kendisi karar verir">Otomatik</button>
+            <button data-intent="change">Değiştir</button>
+            <button data-intent="explain">Açıkla</button>
+            <button data-intent="plan">Planla</button>
+          </div>
+          <button id="options-btn" aria-expanded="false" aria-controls="options">Seçenekler</button>
+          <button id="mic" hidden>Sesle yaz</button>
+          <button class="primary push" id="send">Gönder</button>
+        </div>
+        <div class="options" id="options" hidden>
+          <div class="row">
+            <label for="pick">Bakılacak dosya</label>
+            <input type="text" id="pick" list="file-list" placeholder="Boş bırakırsan kendisi bulur" style="flex:1;min-width:180px">
+            <datalist id="file-list"></datalist>
+          </div>
+          <div class="warn muted" id="pick-hint" hidden></div>
+          <div class="row"><label for="model">Model</label><select id="model"></select></div>
+          <label><input type="checkbox" id="sbs"> Eski ve yeni kodu yan yana göster</label>
+          <label><input type="checkbox" id="speak"> Cevapları sesli oku</label>
+          <div><button id="undo">Son değişikliği geri al</button></div>
+        </div>
+      </div>
+      <div class="under muted"><span id="hint">Enter gönderir, Shift+Enter alt satıra geçer</span><span id="estimate"></span></div>
+    </footer>
+  </section>
+
+  <section class="view" id="view-health" hidden aria-label="Proje sağlığı"><div class="page">
+    <h1>Proje sağlığı</h1>
+    <p class="muted">Kodundaki sorunları bulur ve önce neye bakman gerektiğini söyler. Model kullanmaz, ücretsizdir.</p>
+    <div class="btns"><button class="primary" id="scan-btn">Projeyi tara</button><span class="muted" id="scan-note" role="status"></span></div>
+    <div id="health-body"></div>
+  </div></section>
+
+  <section class="view" id="view-risk" hidden aria-label="Yayın riski"><div class="page">
+    <h1>Yayın riski</h1>
+    <p class="muted">Üzerinde çalıştığın değişiklikleri ana dalla karşılaştırır ve yayınlamadan önce nelere bakman gerektiğini söyler. Model kullanmaz, ücretsizdir.</p>
+    <div class="btns" id="risk-form">
+      <label for="risk-base">Karşılaştırılacak dal</label>
+      <input type="text" id="risk-base" placeholder="Boşsa ana dal">
+      <button class="primary" id="risk-btn">Riski hesapla</button>
+    </div>
+    <div id="risk-body" role="status"></div>
+  </div></section>
+
+  <section class="view" id="view-spend" hidden aria-label="Harcama"><div class="page">
+    <h1>Harcama</h1>
+    <p class="muted">Bu projede son 7 günde modellere ödediğin para.</p>
+    <div id="spend-body"></div>
+  </div></section>
 </main>
 
 <script>
@@ -207,14 +288,23 @@ const TOKEN = (() => {
   if (q) sessionStorage.setItem("tw-token", q);
   return q || sessionStorage.getItem("tw-token") || "";
 })();
-let pid = null;
+let pid = null;            // the open project's id and its info
 let project = null;
-let mode = "chat";
+let sid = null;            // the open chat
+let intent = "auto";       // auto | change | explain | plan; "refine" while the banner says so
 let busy = false;
 let picked = [];
-let sid = null;
+let ready = true;          // is a model connected
 let speakReplies = false;
-let pendingFinding = null;
+let prefilled = null;      // finding whose request waits in the input
+let activeFinding = null;  // finding the current proposal should fix
+let health = null;
+
+const SIGNALS = {
+  words: "isteğin ifadesi", size: "modelin göreceği satır", files: "değişecek dosya",
+  complexity: "hedef kodun karmaşıklığı", reach: "bu koda bağlı dosya",
+  history: "bu projede bu seviyede daha güçlü modele geçilen istek",
+};
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -241,24 +331,10 @@ async function api(path, body, method) {
   return data;
 }
 
-const P = (suffix) => `/api/projects/${encodeURIComponent(pid)}${suffix}`;
-const modelValue = () => $("model").value;
-
-function addUser(text) {
-  log.appendChild(el("div", "user", text));
-  log.scrollTop = log.scrollHeight;
-}
-
-function addAssistant() {
-  const box = el("div", "assistant msg");
-  log.appendChild(box);
-  log.scrollTop = log.scrollHeight;
-  return box;
-}
-
 function unifiedView(diff) {
   const pre = el("pre", "diff");
   for (const line of diff.split("\n")) {
+    if (line.startsWith("--- a/") || line.startsWith("+++ b/")) continue;  // the name is above
     const isAdd = line.startsWith("+") && !line.startsWith("+++");
     const isDel = line.startsWith("-") && !line.startsWith("---");
     const cls = isAdd ? "add" : isDel ? "del" : line.startsWith("@@") ? "hunk" : "";
@@ -308,13 +384,6 @@ function rerenderDiffs() {
   }
 }
 
-const LEVELS = { easy: "kolay", medium: "orta", hard: "zor", forced: "seçilen model" };
-const SIGNALS = {
-  words: "isteğin ifadesi", size: "modelin göreceği satır", files: "değişecek dosya",
-  complexity: "hedef kodun karmaşıklığı", reach: "bu koda bağlı dosya",
-  history: "bu projede bu seviyede daha güçlü modele geçilen istek",
-};
-
 function routeText(route) {
   return (route || []).filter((s) => s.points)
     .map((s) => {
@@ -324,222 +393,18 @@ function routeText(route) {
     .join("; ");
 }
 
-// Shows a proposal. Returns { decided }: a promise that resolves to "applied", "skipped" or "failed".
-function resultView(res) {
-  const box = addAssistant();
-  let settle;
-  const decided = new Promise((resolve) => (settle = resolve));
-  const tokens = res.usage.input + res.usage.output;
-  const meta = el("div", "muted",
-    `${LEVELS[res.difficulty] || res.difficulty || "-"} · ${res.model || "-"} · ${res.files.length} dosya · ` +
-    `${tokens.toLocaleString("tr-TR")} token · $${res.cost_usd.toFixed(4)}`);
-  const why = routeText(res.route);
-  if (why) meta.title = "Neden bu model: " + why;
-  box.appendChild(meta);
-  if (why) box.appendChild(el("div", "muted", "Neden bu model: " + why));
-  if (res.error) box.appendChild(el("div", "err", res.error));
-  if (res.check && res.check.command) {
-    const state = res.check.passed ? ["ok", "Kontrol geçti"] :
-      res.check.passed === false ? ["err", "Kontrol geçmedi"] : ["warn", "Kontrol yapılmadı"];
-    box.appendChild(el("div", state[0], state[1]));
-    if (res.check.output) {
-      const details = el("details");
-      details.appendChild(el("summary", "muted", "Kontrol çıktısı"));
-      details.appendChild(el("pre", "", res.check.output));
-      box.appendChild(details);
-    }
-  }
-  if (!res.ok || !res.changes.length) {
-    settle("failed");
-    return { decided };
-  }
-  if (res.pending === false) {  // reopened session: applied, replaced, or the server restarted
-    for (const c of res.changes) {
-      box.appendChild(el("div", "file", `${c.path}  (+${c.added} −${c.removed})`));
-      box.appendChild(diffView(c.diff));
-    }
-    box.appendChild(el("div", "muted", "Bu öneri artık uygulanamaz (uygulandı, yenisiyle değişti ya da sunucu yeniden başladı). Gerekirse isteği yeniden gönder."));
-    settle("failed");
-    return { decided };
-  }
-  for (const c of res.changes) {
-    box.appendChild(el("div", "file", `${c.path}  (+${c.added} −${c.removed})`));
-    box.appendChild(diffView(c.diff));
-  }
-  const row = el("div", "btns");
-  const apply = button("Uygula", async () => {
-    try {
-      const applied = await api(P("/apply"), { run_id: res.run_id });
-      apply.disabled = skip.disabled = true;
-      box.appendChild(el("div", "ok", "Uygulandı."));
-      if (applied.check) {
-        const c = applied.check;
-        box.appendChild(el("div", c.passed ? "ok" : "err",
-          c.passed ? "Proje kontrolü geçti." : "Proje kontrolü geçmedi."));
-        if (c.passed === false) {
-          const undo = button("Geri al", async () => {
-            try {
-              await api(P("/undo"), {});
-              box.appendChild(el("div", "ok", "Geri alındı."));
-              refresh();
-            } catch (e) {
-              box.appendChild(el("div", "err", e.message));
-            }
-          });
-          const fix = button("Hatayla düzelt", () => {
-            $("input").value = `Uygulanan değişiklik proje kontrolünde şu hatayla geçmedi:\n${(c.output || "").slice(-1500)}\nBunu düzelt.`;
-            setChat("refine");
-          });
-          row.append(undo, fix);
-        }
-      }
-      if (project && project.git) {
-        const commitBtn = button("Commit'le", async () => {
-          try {
-            const c = await api(P("/commit"), { run_id: res.run_id });
-            commitBtn.disabled = true;
-            box.appendChild(el("div", "ok", `Commit: ${c.commit} — ${c.message}`));
-          } catch (e) {
-            box.appendChild(el("div", "err", e.message));
-          }
-        });
-        row.appendChild(commitBtn);
-      }
-      settle("applied");
-      refresh();
-      if (pendingFinding) verifyFinding(pendingFinding, box);
-    } catch (e) {
-      box.appendChild(el("div", "err", e.message));
-    }
-  }, true);
-  const skip = button("Vazgeç", () => {
-    apply.disabled = skip.disabled = true;
-    settle("skipped");
-  });
-  const fine = button("Düzelt", () => setChat("refine"));
-  const look = button("İncele", () => review(res.run_id, box));
-  row.append(apply, skip, fine, look);
-  box.appendChild(row);
-  return { decided };
-}
-
-function renderPlan(plan) {
-  const box = addAssistant();
-  box.classList.add("plan");
-  const head = el("div", "plan-head");
-  head.appendChild(el("h3", "", plan.goal));
-  const runAllBtn = button("Planı sırayla çalıştır", () => runAll(plan, runAllBtn), true);
-  head.append(runAllBtn, button("Markdown indir", () => downloadExport(plan)));
-  box.appendChild(head);
-  box.appendChild(el("div", "muted", `${plan.threads.length} iş parçacığı · ${plan.model} · $${plan.cost_usd.toFixed(4)}`));
-  plan.cards = [];
-  for (const t of plan.threads) {
-    const card = el("div", "thread");
-    const headRow = el("div", "thread-head");
-    headRow.append(el("span", "num", String(t.index + 1)), el("strong", "", t.title), el("span", "badge", t.level));
-    card.appendChild(headRow);
-    if (t.depends_on.length) card.appendChild(el("div", "muted", "Önce bitmesi gerekenler: " + t.depends_on.map((i) => i + 1).join(", ")));
-    if (t.files.length) card.appendChild(el("div", "muted", "Dosyalar: " + t.files.join(", ")));
-    card.appendChild(el("pre", "prompt", t.prompt));
-    if (t.check) card.appendChild(el("div", "muted", "Kontrol: " + t.check));
-    const row = el("div", "btns");
-    const copy = button("Prompt'u kopyala", async () => {
-      try {
-        await navigator.clipboard.writeText(t.prompt);
-        copy.textContent = "Kopyalandı ✓";
-      } catch {
-        copy.textContent = "Kopyalanamadı";
-      }
-      setTimeout(() => (copy.textContent = "Prompt'u kopyala"), 1500);
-    });
-    const run = button("Bu iş parçacığını çalıştır", () => runThread(plan, t), true);
-    const skip = button("Atla", () => setStatus(plan, t, "skipped"));
-    const done = button("Bitti say", () => setStatus(plan, t, "done"));
-    const reopen = button("Geri aç", () => setStatus(plan, t, "pending"));
-    const badge = el("span", "badge", "");
-    headRow.appendChild(badge);
-    row.append(copy, run, skip, done, reopen);
-    card.appendChild(row);
-    box.appendChild(card);
-    plan.cards.push({ t, card, run, skip, done, reopen, badge });
-  }
-  const talk = el("div", "plan-chat");
-  const input = el("input");
-  input.type = "text";
-  input.placeholder = "Planı değiştir. Örn: 2. adımı ikiye böl, testleri en sona al";
-  const ask = button("Planı güncelle", async () => {
-    const text = input.value.trim();
-    if (!text || busy) return;
-    busy = true;
-    ask.disabled = true;
-    const note = el("div", "muted", "Plan güncelleniyor…");
-    box.appendChild(note);
-    try {
-      const updated = await api(P(`/plans/${plan.id}/chat`), { text, model: modelValue() });
-      box.replaceWith(renderPlan(updated));
-      refresh();
-    } catch (e) {
-      note.className = "err";
-      note.textContent = e.message;
-      ask.disabled = false;
-    }
-    busy = false;
-  });
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") ask.click(); });
-  talk.append(input, ask);
-  box.appendChild(talk);
-  refreshThreads(plan);
-  return box;
-}
-
 function refreshThreads(plan) {
   const names = { pending: "", done: "bitti", skipped: "atlandı" };
   for (const { t, card, run, skip, done, reopen, badge } of plan.cards) {
     card.className = "thread " + t.status;
     const blocked = t.depends_on.some((i) => plan.threads[i].status !== "done");
     run.disabled = blocked || t.status !== "pending";
-    run.title = blocked ? "Önce bağımlı iş parçacıkları bitmeli (ya da 'Bitti say')." : "";
+    run.title = blocked ? "Önce bağlı olduğu adımlar bitmeli (ya da 'Bitti say')." : "";
     skip.style.display = done.style.display = t.status === "pending" ? "" : "none";
     reopen.style.display = t.status === "pending" ? "none" : "";
     badge.textContent = t.status in names ? names[t.status] : t.status;
     badge.style.display = badge.textContent ? "" : "none";
   }
-}
-
-async function setStatus(plan, t, status) {
-  try {
-    await api(P(`/plans/${plan.id}/threads/${t.index}`), { status }, "PUT");
-  } catch (e) {
-    addAssistant().appendChild(el("div", "err", e.message));
-    return;
-  }
-  t.status = status;
-  refreshThreads(plan);
-  refresh();
-}
-
-// Runs one thread: asks, shows the proposal, waits for Uygula / Vazgeç. Returns the outcome.
-async function runThread(plan, t) {
-  if (busy) return "failed";
-  busy = true;
-  refreshThreads(plan);
-  const note = addAssistant();
-  note.appendChild(el("div", "muted", `Çalışıyor: ${t.title}…`));
-  let outcome = "failed";
-  try {
-    const res = await api(P("/ask"), { request: t.prompt, model: modelValue(), check: t.check, files: t.files });
-    note.remove();
-    const view = resultView(res);
-    outcome = await view.decided;
-    if (outcome === "applied") await setStatus(plan, t, "done");
-    if (outcome === "skipped") await setStatus(plan, t, "skipped");
-  } catch (e) {
-    note.textContent = "";
-    note.appendChild(el("div", "err", e.message));
-  }
-  busy = false;
-  refreshThreads(plan);
-  return outcome;
 }
 
 async function runAll(plan, btn) {
@@ -549,7 +414,7 @@ async function runAll(plan, btn) {
     if (t.status !== "pending") continue;
     const blocked = t.depends_on.some((i) => plan.threads[i].status !== "done");
     if (blocked) {
-      addAssistant().appendChild(el("div", "warn", `Durdu: "${t.title}" için önce bağımlı görevler bitmeli.`));
+      addAssistant().appendChild(el("div", "warn", `Durdu: "${t.title}" için önce bağlı olduğu adımlar bitmeli.`));
       break;
     }
     const outcome = await runThread(plan, t);
@@ -572,72 +437,6 @@ async function downloadExport(plan) {
   URL.revokeObjectURL(url);
 }
 
-async function openPlan(id) {
-  const plan = await api(P(`/plans/${id}`));
-  log.appendChild(renderPlan(plan));
-}
-
-async function sendPlan(goal) {
-  const note = addAssistant();
-  note.appendChild(el("div", "muted", "Hedef iş parçacıklarına bölünüyor…"));
-  try {
-    const plan = await api(P("/plan"), { goal, model: modelValue() });
-    note.remove();
-    log.appendChild(renderPlan(plan));
-    refresh();
-  } catch (e) {
-    note.textContent = "";
-    note.appendChild(el("div", "err", e.message));
-  }
-}
-
-function showError(note, e, retry) {
-  note.textContent = "";
-  note.appendChild(el("div", "err", e.message));
-  if (retry && e.message.startsWith("Haftalık bütçe doldu")) {
-    const again = button("Yine de çalıştır", async () => {
-      again.disabled = true;
-      if (busy) return;
-      busy = true;
-      await retry();
-      busy = false;
-    });
-    const row = el("div", "btns");
-    row.appendChild(again);
-    note.appendChild(row);
-  }
-}
-
-async function sendChange(request, overBudget = false) {
-  const note = addAssistant();
-  note.appendChild(el("div", "muted", "Düşünüyor…"));
-  try {
-    const res = await api(P("/ask"), { request, model: modelValue(), files: picked, over_budget: overBudget });
-    note.remove();
-    resultView(res);
-  } catch (e) {
-    showError(note, e, () => sendChange(request, true));
-  }
-}
-
-async function send() {
-  const text = $("input").value.trim();
-  if (!text || busy) return;
-  busy = true;
-  $("send").disabled = true;
-  $("input").value = "";
-  if (mode === "chat") {
-    await sendTurn(text);
-  } else {
-    addUser(text);
-    if (mode === "plan") await sendPlan(text);
-    else await sendChange(text);
-  }
-  busy = false;
-  $("send").disabled = false;
-  $("input").focus();
-}
-
 function speak(text) {
   if (!speakReplies || !("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text);
@@ -646,268 +445,724 @@ function speak(text) {
   speechSynthesis.speak(u);
 }
 
-function renderMessage(m) {
+const P = (suffix) => `/api/projects/${encodeURIComponent(pid)}${suffix}`;
+const modelValue = () => $("model").value;
+const LEVELS = { easy: "Kolay", medium: "Orta", hard: "Zor", forced: "Sen seçtin" };
+const SEVERITY = { high: "Önemli", medium: "Orta", low: "Küçük" };
+const CATEGORY = {
+  quality: "Kod kalitesi", testing: "Testler", security: "Güvenlik",
+  architecture: "Yapı", maintainability: "Bakım kolaylığı", dependencies: "Bağımlılıklar",
+};
+const CONFIDENCE = { high: "yüksek", medium: "orta", low: "düşük" };
+const usd = (n) => (n === 0 ? "$0" : "$" + n.toFixed(n < 0.1 ? 4 : 2));
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { /* private mode */ } },
+};
+
+function add(parent, ...nodes) { parent.append(...nodes); return parent; }
+
+function scrollDown() { $("scroll").scrollTop = $("scroll").scrollHeight; }
+
+function addAssistant(boxed = true) {
+  $("welcome").hidden = true;
+  const box = el("div", "assistant" + (boxed ? " boxed" : ""));
+  log.appendChild(box);
+  scrollDown();
+  return box;
+}
+
+function addUser(text) {
+  $("welcome").hidden = true;
+  log.appendChild(el("div", "user", text));
+  scrollDown();
+}
+
+// A waiting line that counts seconds; local models can take minutes.
+function waiting(parent, text) {
+  const line = el("div", "muted", text + "…");
+  const start = Date.now();
+  const timer = setInterval(() => {
+    if (!line.isConnected) return clearInterval(timer);
+    const s = Math.round((Date.now() - start) / 1000);
+    line.textContent = `${text}… ${s} sn` + (s >= 15 ? ". Yerel modellerde birkaç dakika sürebilir." : "");
+  }, 1000);
+  parent.appendChild(line);
+  return line;
+}
+
+function setBusy(on) {
+  busy = on;
+  $("send").disabled = $("project").disabled = $("new-session").disabled = on;
+}
+
+function hint(text, cls = "") {
+  $("hint").className = cls;
+  $("hint").textContent = text || "Enter gönderir, Shift+Enter alt satıra geçer";
+}
+
+/* --- views ------------------------------------------------------------------------- */
+
+function show(view) {
+  for (const b of document.querySelectorAll("nav button")) {
+    if (b.dataset.view === view) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
+  for (const v of ["work", "health", "risk", "spend"]) $("view-" + v).hidden = v !== view;
+  if (view === "spend") loadSpend().catch((e) => $("spend-body").replaceChildren(el("p", "err", e.message)));
+  if (view === "work") $("input").focus();
+}
+
+/* --- model setup --------------------------------------------------------------------- */
+
+async function checkSetup() {
+  const s = await api(P("/setup"));
+  ready = s.ready;
+  const box = $("setup");
+  box.hidden = ready;
+  box.replaceChildren();
+  if (ready) return true;
+  const panel = el("div", "setup");
+  add(panel, el("h2", "", s.message),
+    el("p", "", "Proje sağlığı ve yayın riski modelsiz de çalışır. Değişiklik, açıklama ve plan için bir model gerekir."));
+  for (const o of s.options) {
+    const part = add(el("div", "option"), el("h3", "", o.title), el("div", "", o.text));
+    for (const c of o.commands) part.appendChild(command(c));
+    panel.appendChild(part);
+  }
+  const again = button("Tekrar kontrol et", async () => {
+    again.disabled = true;
+    again.textContent = "Kontrol ediliyor…";
+    try {
+      if (await checkSetup()) { hint("Model hazır, isteğini gönderebilirsin.", "ok"); await refresh(); }
+      else hint("Model hâlâ hazır değil.", "warn");
+    } catch (e) { hint(e.message, "err"); again.disabled = false; again.textContent = "Tekrar kontrol et"; }
+  }, true);
+  add(panel, add(el("div", "btns"), again));
+  box.appendChild(panel);
+  return false;
+}
+
+function command(text) {
+  const copy = button("Kopyala", async () => {
+    try { await navigator.clipboard.writeText(text); copy.textContent = "Kopyalandı"; }
+    catch { copy.textContent = "Kopyalanamadı"; }
+    setTimeout(() => (copy.textContent = "Kopyala"), 1500);
+  });
+  return add(el("div", "cmd"), el("code", "", text), copy);
+}
+
+/* --- proposals ------------------------------------------------------------------------ */
+
+function receipt(res) {
+  const box = el("div", "receipt");
+  const line = (k, v, cls = "") => box.appendChild(add(el("div", cls), el("span", "", k), el("span", "", v)));
+  line("Model", res.model || "–");
+  if (res.difficulty) line("Zorluk", LEVELS[res.difficulty] || res.difficulty);
+  line("Okunan", res.usage.input.toLocaleString("tr-TR") + " token");
+  line("Yazılan", res.usage.output.toLocaleString("tr-TR") + " token");
+  line("Tutar", usd(res.cost_usd), "total");
+  const why = routeText(res.route);
+  if (why) box.appendChild(add(el("details"), el("summary", "", "Neden bu model"), el("span", "", why)));
+  return box;
+}
+
+function clearUndo() { for (const b of document.querySelectorAll(".undo-last")) b.remove(); }
+
+async function undoLast(say) {
+  try {
+    const r = await api(P("/undo"), {});
+    clearUndo();
+    say("ok", "Geri alındı: " + r.undone.join(", "));
+    refresh();
+  } catch (e) { say("err", e.message); }
+}
+
+// Shows a proposal. Returns { decided }: a promise that resolves to "applied", "skipped" or "failed".
+function resultView(res) {
+  const outer = addAssistant();
+  const grid = el("div", "proposal");
+  const box = el("div");
+  add(outer, add(grid, box, receipt(res)));
+  const findingId = activeFinding;
+  let settle;
+  const decided = new Promise((resolve) => (settle = resolve));
+  const say = (cls, text) => box.appendChild(el("div", cls, text));
+  const n = res.changes.length;
+  box.appendChild(el("h2", "", n ? (res.ok ? `${n} dosya için değişiklik hazır` : "Öneri hazır ama sorun var") : "Değişiklik çıkmadı"));
+  if (res.error) say("err", res.error);
+  if (res.check && res.check.command) {
+    const state = res.check.passed ? ["ok", "Testler geçti."] :
+      res.check.passed === false ? ["err", "Testler geçmedi."] : ["warn", "Testler çalıştırılmadı."];
+    say(...state);
+    if (res.check.output) box.appendChild(add(el("details"), el("summary", "muted", "Test çıktısı"), el("pre", "", res.check.output)));
+  }
+  for (const c of res.changes) {
+    box.appendChild(el("div", "file", `${c.path}  +${c.added} −${c.removed}`));
+    box.appendChild(diffView(c.diff));
+  }
+  const refine = button("Düzeltme iste", () => startRefine());
+  if (!res.ok || !n || res.pending === false) {
+    if (n && res.pending === false) say("muted", "Bu öneri artık kullanılamaz: işlendi, yenisi geldi ya da sunucu yeniden başladı. Gerekirse isteği yeniden gönder.");
+    else if (n) box.appendChild(add(el("div", "btns"), refine));
+    settle("failed");
+    return { decided };
+  }
+  const row = el("div", "btns");
+  const apply = button("Uygula", async () => {
+    apply.disabled = skip.disabled = true;
+    let applied;
+    try { applied = await api(P("/apply"), { run_id: res.run_id }); }
+    catch (e) { apply.disabled = skip.disabled = false; return say("err", e.message); }
+    clearUndo();
+    say("ok", "Uygulandı.");
+    const after = el("div", "btns");
+    row.replaceWith(after);
+    box.appendChild(after);
+    const undo = button("Geri al", () => undoLast((cls, text) => { after.remove(); say(cls, text); }));
+    undo.classList.add("undo-last");
+    after.appendChild(undo);
+    if (applied.check) {
+      say(applied.check.passed ? "ok" : "err", applied.check.passed ? "Testler geçti." : "Testler geçmedi. Geri alabilir ya da hatayı düzelttirebilirsin.");
+      if (applied.check.passed === false) {
+        after.appendChild(button("Hatayı düzelttir", () => {
+          startRefine(`Uygulanan değişiklikten sonra testler şu hatayı verdi:\n${(applied.check.output || "").slice(-1500)}\nBunu düzelt.`);
+        }, true));
+      }
+      box.appendChild(after);
+    }
+    if (project && project.git) {
+      const commit = button("Commit'le", async () => {
+        commit.disabled = true;
+        try {
+          const c = await api(P("/commit"), { run_id: res.run_id });
+          commit.remove();
+          undo.remove();
+          say("ok", `Commit edildi: ${c.commit}, ${c.message}`);
+        } catch (e) { commit.disabled = false; say("err", e.message); }
+      });
+      after.appendChild(commit);
+    }
+    settle("applied");
+    refresh();
+    if (findingId) verifyFinding(findingId, box);
+  }, true);
+  const skip = button("Vazgeç", () => {
+    row.remove();
+    say("muted", "Vazgeçildi, dosyalarına dokunulmadı.");
+    settle("skipped");
+  });
+  const look = button("İkinci modele kontrol ettir", async () => {
+    look.disabled = true;
+    const note = waiting(box, "Kontrol ediliyor");
+    try {
+      const r = await api(P(`/runs/${res.run_id}/review`), {});
+      note.replaceWith(add(el("div"), el("h3", "", "Kontrol sonucu"), el("div", "pre", r.review)));
+      refresh();
+    } catch (e) { note.replaceWith(el("div", "err", e.message)); look.disabled = false; }
+  });
+  box.appendChild(add(row, apply, skip, refine, look));
+  scrollDown();
+  return { decided };
+}
+
+function startRefine(text = "") {
+  setIntent("refine");
+  $("banner").hidden = false;
+  $("banner-text").textContent = "Son öneriyi düzeltiyorsun. Neyin farklı olması gerektiğini yaz.";
+  $("input").value = text;
+  grow();
+  show("work");
+}
+
+function closeBanner() {
+  $("banner").hidden = true;
+  prefilled = null;
+  if (intent === "refine") setIntent("auto");
+}
+
+/* --- plans ----------------------------------------------------------------------------- */
+
+function renderPlan(plan) {
+  $("welcome").hidden = true;
+  const box = el("div", "assistant boxed plan");
+  const runAllBtn = button("Adımları sırayla yap", () => runAll(plan, runAllBtn), true);
+  add(box, el("h2", "", plan.goal),
+    el("p", "muted", `${plan.threads.length} adım. Her adımda önce farkı görürsün, sen onaylayınca sıradakine geçilir.`),
+    add(el("div", "btns"), runAllBtn, button("Planı indir", () => downloadExport(plan))));
+  plan.cards = [];
+  for (const t of plan.threads) {
+    const card = el("div", "thread");
+    const badge = el("span", "badge", "");
+    card.appendChild(add(el("div", "thread-head"), el("span", "num", t.index + 1), el("strong", "", t.title), badge));
+    card.appendChild(el("pre", "prompt", t.prompt));
+    const facts = [LEVELS[t.level] || t.level];
+    if (t.depends_on.length) facts.push("önce şu adım bitmeli: " + t.depends_on.map((i) => i + 1).join(", "));
+    if (t.files.length) facts.push(t.files.join(", "));
+    card.appendChild(el("div", "muted", facts.join("; ")));
+    const run = button("Bu adımı yap", () => runThread(plan, t), true);
+    const skip = button("Atla", () => setStatus(plan, t, "skipped"));
+    const done = button("Bitti say", () => setStatus(plan, t, "done"));
+    const reopen = button("Geri aç", () => setStatus(plan, t, "pending"));
+    card.appendChild(add(el("div", "btns"), run, skip, done, reopen));
+    box.appendChild(card);
+    plan.cards.push({ t, card, run, skip, done, reopen, badge });
+  }
+  const input = el("input");
+  input.type = "text";
+  input.setAttribute("aria-label", "Planda değişiklik");
+  input.placeholder = "Planı değiştir. Örn: 2. adımı ikiye böl";
+  const ask = button("Planı güncelle", async () => {
+    const text = input.value.trim();
+    if (!text || busy) return;
+    setBusy(true);
+    ask.disabled = true;
+    const note = waiting(box, "Plan güncelleniyor");
+    try {
+      const updated = await api(P(`/plans/${plan.id}/chat`), { text, model: modelValue() });
+      box.replaceWith(renderPlan(updated));
+      refresh();
+    } catch (e) {
+      note.replaceWith(el("div", "err", e.message));
+      ask.disabled = false;
+    }
+    setBusy(false);
+  });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") ask.click(); });
+  box.appendChild(add(el("div", "plan-chat"), input, ask));
+  refreshThreads(plan);
+  return box;
+}
+
+async function setStatus(plan, t, status) {
+  try { await api(P(`/plans/${plan.id}/threads/${t.index}`), { status }, "PUT"); }
+  catch (e) { return void addAssistant().appendChild(el("div", "err", e.message)); }
+  t.status = status;
+  refreshThreads(plan);
+  refresh();
+}
+
+// Runs one step: asks, shows the proposal, waits for the decision. Returns the outcome.
+async function runThread(plan, t) {
+  if (busy) { hint("Önce bekleyen öneriye karar ver.", "warn"); return "failed"; }
+  if (!ready && !(await checkSetup())) { $("scroll").scrollTop = 0; return "failed"; }
+  setBusy(true);
+  activeFinding = null;
+  const note = addAssistant();
+  waiting(note, `${t.index + 1}. adım yapılıyor: ${t.title}`);
+  let outcome = "failed";
+  try {
+    const res = await api(P("/ask"), { request: t.prompt, model: modelValue(), check: t.check, files: t.files });
+    note.remove();
+    outcome = await resultView(res).decided;
+    if (outcome === "applied") await setStatus(plan, t, "done");
+    if (outcome === "skipped") await setStatus(plan, t, "skipped");
+  } catch (e) { note.replaceChildren(el("div", "err", e.message)); }
+  setBusy(false);
+  refreshThreads(plan);
+  return outcome;
+}
+
+async function openPlan(id) {
+  show("work");
+  try {
+    const plan = await api(P(`/plans/${id}`));
+    log.appendChild(renderPlan(plan)).scrollIntoView({ block: "start" });
+  } catch (e) { addAssistant().appendChild(el("div", "err", e.message)); }
+}
+
+/* --- chat ------------------------------------------------------------------------------- */
+
+function renderMessage(m, live = false) {
   if (m.role === "user") return addUser(m.content);
   if (m.kind === "proposal" && m.data && m.data.run_id) return resultView(m.data);
-  const box = addAssistant();
   if (m.kind === "plan") {
-    box.appendChild(el("div", "", m.content));
-    box.appendChild(button("Planı aç", () => openPlan(m.plan_id)));
-  } else if (m.kind === "question") {
-    box.appendChild(el("div", "", m.content));
-    for (const q of m.questions || []) box.appendChild(el("div", "muted q", "• " + q));
-    speak(m.content);
-  } else if (m.kind === "error") {
-    box.appendChild(el("div", "err", m.content));
-  } else {
-    box.appendChild(el("div", "pre", m.content));
-    speak(m.content);
+    if (live) return openPlan(m.plan_id);
+    const box = addAssistant(false);
+    return add(box, el("div", "", m.content), button("Planı aç", () => openPlan(m.plan_id)));
   }
+  const box = addAssistant(false);
+  if (m.kind === "question") {
+    add(box, el("div", "", m.content));
+    for (const q of m.questions || []) box.appendChild(el("div", "q", q));
+  } else {
+    box.appendChild(el("div", m.kind === "error" ? "err" : "pre", m.content));
+  }
+  if (live && m.kind !== "error") speak([m.content, ...(m.questions || [])].join(" "));
+  scrollDown();
   return box;
 }
 
 async function loadSessions() {
   const list = await api(P("/sessions"));
-  $("sessions").textContent = "";
+  $("sessions").replaceChildren();
   for (const s of list) {
-    const b = button(`${s.title || s.id}  (${s.count})`, () => openSession(s.id));
-    b.className = "plan-link" + (s.id === sid ? " on" : "");
+    const b = button(s.title || "Adsız sohbet", () => openSession(s.id));
+    b.title = s.title || "";
+    if (s.id === sid) b.className = "on";
     $("sessions").appendChild(b);
   }
-  if (!list.length) $("sessions").appendChild(el("div", "muted", "Henüz sohbet yok."));
 }
 
 function rememberSession(id) {
   sid = id;
-  if (id) localStorage.setItem("tw-session-" + pid, id);
-  else localStorage.removeItem("tw-session-" + pid);
+  store.set("tw-session-" + pid, id);
 }
 
-async function openSession(id) {
+async function openSession(id, jump = true) {
+  if (busy) return hint("Önce bekleyen iş bitsin.", "warn");
   const s = await api(P(`/sessions/${id}`));
   rememberSession(id);
-  log.textContent = "";
+  activeFinding = null;
+  closeBanner();
+  log.replaceChildren();
+  if (jump) show("work");
+  $("welcome").hidden = s.messages.length > 0;
   for (const m of s.messages) renderMessage(m);
-  log.scrollTop = log.scrollHeight;
   loadSessions();
 }
 
-async function ensureSession(title) {
-  if (sid) return sid;
-  const s = await api(P("/sessions"), { title: title.slice(0, 40) });
-  rememberSession(s.id);
-  return sid;
+function newSession() {
+  rememberSession(null);
+  activeFinding = null;
+  closeBanner();
+  log.replaceChildren();
+  $("welcome").hidden = false;
+  loadSessions();
+  show("work");
 }
 
-async function sendTurn(text, overBudget = false, intent = null) {
-  const note = addAssistant();
-  note.appendChild(el("div", "muted", "Düşünüyor…"));
-  intent = intent || $("intent").value;
+async function send() {
+  const text = $("input").value.trim();
+  if (!text) return $("input").focus();
+  if (busy) return hint("Önce bekleyen öneriye karar ver ya da cevabı bekle.", "warn");
+  setBusy(true);
+  hint("");
   try {
-    await ensureSession(text);
+    if (!ready && !(await checkSetup())) {
+      $("scroll").scrollTop = 0;
+      return hint("Göndermeden önce bir model bağla. Yazdığın istek duruyor.", "warn");
+    }
+    if (prefilled !== null) activeFinding = prefilled;
+    else if (intent !== "refine") activeFinding = null;
+    const chosen = intent;
+    $("input").value = $("estimate").textContent = "";
+    grow();
+    closeBanner();
+    setIntent("auto");
+    await sendTurn(text, chosen);
+  } catch (e) {
+    hint(e.message, "err");
+  } finally {
+    setBusy(false);
+    $("input").focus();
+  }
+}
+
+async function sendTurn(text, chosen, overBudget = false) {
+  const files = picked;
+  const mine = el("div", "user", text);
+  $("welcome").hidden = true;
+  log.appendChild(mine);
+  const note = addAssistant(false);
+  waiting(note, chosen === "plan" ? "Hedef adımlara bölünüyor" : "Düşünüyor");
+  scrollDown();
+  try {
+    if (!sid) rememberSession((await api(P("/sessions"), { title: text.slice(0, 40) })).id);
     const turn = await api(P(`/sessions/${sid}/messages`), {
-      text, intent, model: modelValue(), files: picked, over_budget: overBudget,
+      text, intent: chosen, model: modelValue(), files, over_budget: overBudget,
     });
     note.remove();
-    for (const m of turn.messages) renderMessage(m);
-    $("intent").value = "auto";
+    for (const m of turn.messages) {
+      if (m.role !== "user") renderMessage(m, true);
+      if (m.kind === "error") checkSetup().catch(() => {});
+    }
+    picked = [];
+    renderChips();
     loadSessions();
     refresh();
   } catch (e) {
-    showError(note, e, () => sendTurn(text, true, intent));
+    note.replaceChildren(el("div", "err", e.message));
+    if (e.message.startsWith("Haftalık bütçe doldu")) {
+      note.appendChild(add(el("div", "btns"), button("Yine de çalıştır", async () => {
+        if (busy) return;
+        setBusy(true);
+        mine.remove();
+        note.remove();
+        await sendTurn(text, chosen, true);
+        setBusy(false);
+      })));
+    } else {
+      note.appendChild(add(el("div", "btns"), button("İsteği geri getir", () => { $("input").value = text; setIntent(chosen); grow(); $("input").focus(); })));
+    }
   }
 }
 
-async function review(runId, box) {
-  const note = el("div", "muted pre", "İnceleniyor…");
-  box.appendChild(note);
-  try {
-    const r = await api(P(`/runs/${runId}/review`), {});
-    note.className = "pre";
-    note.textContent = r.review;
-  } catch (e) {
-    note.className = "err";
-    note.textContent = e.message;
-  }
-}
+/* --- health -------------------------------------------------------------------------------- */
+
+let severity = "";
+let shown = 8;
 
 async function loadHealth() {
-  const h = await api(P("/health?limit=100"));
-  const last = h.latest;
-  $("health-score").textContent = last ? `${last.overall}/100` : "–";
-  $("health-sub").textContent = last
-    ? `${h.open ?? last.open_findings} açık bulgu · ${last.ts.slice(0, 10)}${last.commit_sha ? " · " + last.commit_sha : ""}`
-    : "Henüz tarama yok.";
-  $("health-trend").textContent = "";
-  for (const t of h.trend) {
-    const bar = el("div");
-    bar.style.height = Math.max(2, (t.overall / 100) * 28) + "px";
-    bar.title = `${t.ts.slice(0, 16)} · ${t.overall}`;
-    $("health-trend").appendChild(bar);
+  health = await api(P("/health?limit=500"));
+  $("nav-health").textContent = health.latest ? health.latest.overall : "";
+  renderHealth();
+}
+
+function renderHealth() {
+  const body = $("health-body");
+  body.replaceChildren();
+  const last = health.latest;
+  $("scan-btn").textContent = last ? "Yeniden tara" : "Projeyi tara";
+  if (!last) return;
+  const score = last.overall;
+  const words = score >= 85 ? "Proje iyi durumda." : score >= 65 ? "Genel olarak iyi, birkaç yere bakmaya değer." : "İlgilenmen gereken yerler var.";
+  const left = el("div");
+  const big = add(el("div", "score", score), el("small", "", " / 100"));
+  big.id = "health-score";
+  const prev = health.trend.length > 1 ? health.trend[health.trend.length - 2].overall : null;
+  const diff = prev === null ? "" : score === prev ? " Önceki taramayla aynı." : ` Önceki taramadan ${Math.abs(score - prev)} puan ${score > prev ? "yüksek" : "düşük"}.`;
+  add(left, big, el("p", "", words + diff), el("p", "muted", "Son tarama: " + new Date(last.ts).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })));
+  const right = el("div");
+  for (const [k, v] of Object.entries(last.scores).filter(([k]) => k !== "overall").sort((a, b) => a[1] - b[1])) {
+    const fill = el("div");
+    fill.style.width = v + "%";
+    right.appendChild(add(el("div", "meter"), el("span", "", CATEGORY[k] || k), add(el("div", "bar" + (v < 60 ? " low" : "")), fill), el("span", "", v)));
   }
-  return h;
+  body.appendChild(add(el("div", "summary"), left, right));
+
+  const all = health.findings;
+  if (!all.length) return void body.appendChild(el("p", "ok", "Açık sorun yok."));
+  const total = health.open;
+  body.appendChild(el("h2", "", `Önce bunlara bak (${total} açık sorun)`));
+  body.appendChild(el("p", "muted", "Önemli olan ve sık değişen dosyalardaki sorunlar üstte."));
+  const seg = el("div", "seg");
+  seg.style.margin = "12px 0";
+  for (const [key, label] of [["", "Hepsi"], ...Object.entries(SEVERITY)]) {
+    const n = key ? all.filter((f) => f.severity === key).length : all.length;
+    const b = button(`${label} ${n}`, () => { severity = key; shown = 8; renderHealth(); });
+    b.setAttribute("aria-pressed", severity === key);
+    b.disabled = !n;
+    seg.appendChild(b);
+  }
+  body.appendChild(seg);
+  const list = all.filter((f) => !severity || f.severity === severity);
+  for (const f of list.slice(0, shown)) body.appendChild(findingRow(f));
+  if (list.length > shown) body.appendChild(button(`${Math.min(10, list.length - shown)} sorun daha göster`, () => { shown += 10; renderHealth(); }));
+}
+
+function findingRow(f) {
+  const row = el("div", "finding");
+  const text = add(el("div"), el("h3", "", f.title), el("div", "where", f.line ? `${f.file}:${f.line}` : f.file));
+  if (f.detail) text.appendChild(el("div", "muted", f.detail));
+  const btns = el("div", "btns");
+  const mark = async (status) => {
+    try { await api(P(`/findings/${f.id}/status`), { status }); return true; }
+    catch (e) { text.appendChild(el("div", "err", e.message)); return false; }
+  };
+  add(btns, button("Düzelttir", () => fixFinding(f.id).catch((e) => text.appendChild(el("div", "err", e.message)))),
+    button("Yoksay", async () => {
+      if (!(await mark("ignored"))) return;
+      const back = button("Geri getir", async () => { if (await mark("open")) loadHealth(); });
+      row.replaceChildren(el("span", "muted", "Yok sayıldı"), el("div", "muted", f.title), back);
+    }));
+  return add(row, el("span", `sev ${f.severity}`, SEVERITY[f.severity] || f.severity), text, btns);
 }
 
 async function runScan() {
-  const box = addAssistant();
-  box.appendChild(el("div", "muted", "Proje taranıyor…"));
+  $("scan-btn").disabled = true;
+  const note = waiting($("scan-note"), "Proje taranıyor");
   try {
     const r = await api(P("/health/scan"), {});
-    box.textContent = "";
-    box.appendChild(el("div", "", `Sağlık ${r.scores.overall}/100 · ${r.open} açık · ${r.new} yeni · ${r.resolved} çözüldü · ${r.files} dosya · ${r.seconds} sn`));
-    const cats = Object.entries(r.scores).filter(([k]) => k !== "overall").map(([k, v]) => `${k} ${v}`).join(" · ");
-    box.appendChild(el("div", "muted", cats));
-    box.appendChild(button("Bulguları göster", showFindings));
+    severity = "";
+    shown = 8;
     await loadHealth();
-  } catch (e) {
-    box.textContent = "";
-    box.appendChild(el("div", "err", e.message));
-  }
+    note.replaceWith(el("span", "ok", `${r.files} dosya tarandı. ${r.new} yeni sorun, ${r.resolved} çözülen.`));
+    setTimeout(() => $("scan-note").replaceChildren(), 8000);
+  } catch (e) { note.replaceWith(el("span", "err", e.message)); }
+  $("scan-btn").disabled = false;
 }
 
-async function showFindings() {
-  const h = await loadHealth();
-  const box = addAssistant();
-  if (!h.findings.length) {
-    box.appendChild(el("div", "muted", h.latest ? "Açık bulgu yok." : "Önce Tara."));
-    return;
-  }
-  box.appendChild(el("div", "", `Öncelik sırasına göre ${h.open ?? last.open_findings} açık bulgu (önem × dosyanın değişme ve bozulma sıklığı)`));
-  for (const f of h.findings) {
-    const row = el("div", "finding");
-    const head = el("div");
-    head.append(el("span", `sev ${f.severity}`, f.severity), el("span", "", `#${f.id} ${f.title}`));
-    row.appendChild(head);
-    const where = f.line ? `${f.file}:${f.line}` : f.file;
-    const extra = [f.category, f.churn ? `${f.churn} commit` : "", f.fixes ? `${f.fixes} düzeltme` : ""].filter(Boolean).join(" · ");
-    row.appendChild(el("div", "muted", `${where} · ${extra}`));
-    const btns = el("div", "btns");
-    btns.append(
-      button("Agent ile düzelt", () => fixFinding(f.id), true),
-      button("Yoksay", async (ev) => {
-        await api(P(`/findings/${f.id}/status`), { status: "ignored" });
-        row.remove();
-        loadHealth();
-      }),
-    );
-    row.appendChild(btns);
-    box.appendChild(row);
-  }
+// Writes the request into the input; the user reads it, edits it if needed and sends it.
+function prefill(text, files, chosen, findingId) {
+  show("work");
+  prefilled = findingId;
+  picked = files.filter((f) => project.files.includes(f));
+  renderChips();
+  setIntent(chosen);
+  $("banner").hidden = false;
+  $("banner-text").textContent = "İsteği hazırladım. İstersen düzenle, sonra gönder.";
+  $("input").value = text;
+  grow();
+  estimateSoon();
+  $("input").focus();
 }
 
 async function fixFinding(id) {
   const task = await api(P(`/findings/${id}/task`));
-  pendingFinding = task.intent === "change" ? id : null;
-  picked = task.files.filter((f) => project.files.includes(f));
-  renderChips();
-  $("input").value = task.request;
-  setChat(task.intent);
-  await send();
+  prefill(task.request, task.files, task.intent, task.intent === "change" ? id : null);
 }
 
 async function verifyFinding(id, box) {
-  const note = el("div", "muted", `Bulgu #${id} doğrulanıyor (yeniden tarama)…`);
-  box.appendChild(note);
+  const note = waiting(box, "Sorunun çözüldüğü kontrol ediliyor");
   try {
     const r = await api(P(`/findings/${id}/verify`), {});
-    note.className = r.resolved ? "ok" : "warn";
-    note.textContent = r.resolved ? `Doğrulandı: bulgu #${id} artık görünmüyor.` : `Bulgu #${id} hâlâ görünüyor.`;
-    pendingFinding = null;
+    note.replaceWith(el("div", r.resolved ? "ok" : "warn", r.resolved ? "Kontrol edildi: sorun çözülmüş." : "Kontrol edildi: sorun hâlâ duruyor."));
+    if (r.resolved) activeFinding = null;
     loadHealth();
-  } catch (e) {
-    note.className = "err";
-    note.textContent = e.message;
-  }
+  } catch (e) { note.replaceWith(el("div", "err", e.message)); }
 }
+
+/* --- risk ------------------------------------------------------------------------------------- */
+
+const RISK = {
+  "yüksek": ["err", "Riski yüksek. Yayınlamadan önce aşağıdakilere mutlaka bak."],
+  "orta": ["warn", "Orta riskli. Aşağıdakileri gözden geçir."],
+  "düşük": ["ok", "Düşük riskli görünüyor."],
+};
 
 async function runRisk() {
-  const box = addAssistant();
-  box.appendChild(el("div", "muted", "Değişiklik analiz ediliyor…"));
-  try {
-    const r = await api(P("/risk"), { base: $("risk-base").value });
-    box.textContent = "";
-    const cls = r.level === "yüksek" ? "err" : r.level === "orta" ? "warn" : "ok";
-    box.appendChild(el("div", cls, `Risk ${r.score}/100 (${r.level})`));
-    box.appendChild(el("div", "muted", `temel ${r.base} · ${r.changed.length} kaynak dosya · +${r.lines_added} −${r.lines_removed} · ${r.commits} commit`));
-    if (!r.changed.length) return;
-    const table = el("table", "risk");
-    const head = el("tr");
-    for (const h of ["Sinyal", "Puan", "Güven", "Kanıt"]) head.appendChild(el("th", "", h));
-    table.appendChild(head);
-    for (const sig of r.signals) {
-      const tr = el("tr");
-      tr.append(el("td", "", sig.label), el("td", "", String(sig.points)), el("td", "", sig.confidence));
-      const ev = el("td");
-      for (const reason of sig.reasons) ev.appendChild(el("div", "", reason.replaceAll("`", "")));
-      tr.appendChild(ev);
-      table.appendChild(tr);
-    }
-    box.appendChild(table);
-    if (r.findings && r.findings.length) {
-      const fresh = r.findings.filter((f) => f.new);
-      const worse = r.findings.filter((f) => !f.new && f.worse);
-      const older = r.findings.length - fresh.length - worse.length;
-      box.appendChild(el("div", "file", `RepoDoctor: değişen dosyalarda ${fresh.length} yeni, ${worse.length} kötüleşen, ${older} eski bulgu`));
-      const focus = fresh.concat(worse);
-      for (const f of (focus.length ? focus : r.findings).slice(0, 8)) {
-        const row = el("div", "finding");
-        const mark = f.new ? "yeni · " : f.worse ? `kötüleşti (${f.worse}) · ` : "";
-        row.append(el("span", `sev ${f.severity}`, f.severity), el("span", "", mark + f.title));
-        row.appendChild(el("div", "muted", f.line ? `${f.file}:${f.line}` : f.file));
-        box.appendChild(row);
-      }
-    }
-    if (r.checklist.length) {
-      box.appendChild(el("div", "file", "Yayın öncesi kontrol listesi"));
-      for (const item of r.checklist) box.appendChild(el("div", "", "☐ " + item.replaceAll("`", "")));
-    }
-    if (r.suggestions.length) {
-      box.appendChild(el("div", "file", "Agent'ın üstlenebileceği işler"));
-      const btns = el("div", "btns");
-      for (const sug of r.suggestions) {
-        btns.appendChild(button(sug.title, async () => {
-          pendingFinding = null;
-          picked = sug.files.filter((f) => project.files.includes(f));
-          renderChips();
-          $("input").value = sug.request;
-          setChat("change");
-          await send();
-        }));
-      }
-      box.appendChild(btns);
-    }
-    const md = el("details");
-    md.appendChild(el("summary", "muted", "PR yorumu için Markdown"));
-    md.appendChild(el("pre", "", r.markdown));
-    box.appendChild(md);
-  } catch (e) {
-    box.textContent = "";
-    box.appendChild(el("div", "err", e.message));
-  }
+  const body = $("risk-body");
+  $("risk-btn").disabled = true;
+  body.replaceChildren();
+  waiting(body, "Değişiklikler inceleniyor");
+  try { renderRisk(await api(P("/risk"), { base: $("risk-base").value }), body); }
+  catch (e) { body.replaceChildren(el("p", "err", e.message)); }
+  $("risk-btn").disabled = false;
 }
 
-async function estimate() {
-  try {
-    const e = await api(P("/estimate"), { request: $("input").value, files: picked });
-    $("estimate").textContent =
-      `≈ ${e.input_tokens.toLocaleString("tr-TR")} giriş tokeni (harita ${e.map_tokens}, dosyalar ${e.files_tokens}) · ≈ $${e.est_usd.toFixed(4)} (kaba)`;
-  } catch (e) {
-    $("estimate").textContent = e.message;
+function renderRisk(r, body) {
+  body.replaceChildren();
+  if (!r.changed.length) {
+    return void add(body, el("h2", "section", "Karşılaştırılacak kod değişikliği yok"),
+      el("p", "muted", "Bir dalda çalışırken ya da dosyaları değiştirdikten sonra tekrar dene. Başka bir dalla karşılaştırmak için adını yukarıya yaz."));
   }
+  const [cls, words] = RISK[r.level] || ["", r.level];
+  const facts = add(el("div"), el("p", cls, words),
+    el("p", "muted", `${r.changed.length} kod dosyası değişti: ${r.lines_added} satır eklendi, ${r.lines_removed} satır silindi.`),
+    el("p", "muted", "Puan, bu projenin yapısına ve geçmişine bakılarak hesaplanan bir tahmindir. Hata olmadığını garanti etmez."));
+  body.appendChild(add(el("div", "summary"), add(el("div", "score", r.score), el("small", "", " / 100")), facts));
+
+  if (r.checklist.length) {
+    const part = add(el("div"), el("h2", "", "Yayın öncesi kontrol listesi"));
+    for (const item of r.checklist) {
+      const tick = el("input");
+      tick.type = "checkbox";
+      part.appendChild(add(el("label", "check"), tick, el("span", "", item.replaceAll("`", ""))));
+    }
+    body.appendChild(part);
+  }
+  if (r.suggestions.length) {
+    const btns = el("div", "btns");
+    for (const s of r.suggestions) btns.appendChild(button(s.title, () => prefill(s.request, s.files, "change", null)));
+    body.appendChild(add(el("div", "section"), el("h2", "", "Senin için yapabileceklerim"), btns));
+  }
+  const reason = (s) => add(el("div", "reason"), el("h3", "", s.label), el("span", "", `${s.points} puan`),
+    el("div", "muted", s.reasons.join("; ").replaceAll("`", "")), el("div", "muted", `Bu bilginin güvenilirliği: ${CONFIDENCE[s.confidence] || s.confidence}`));
+  const raised = r.signals.filter((s) => s.points > 0).sort((a, b) => b.points - a.points);
+  const quiet = r.signals.filter((s) => s.points <= 0);
+  const why = add(el("div", "section"), el("h2", "", "Riski artıranlar"));
+  if (raised.length) for (const s of raised) why.appendChild(reason(s)); else why.appendChild(el("p", "muted", "Riski artıran bir şey bulunmadı."));
+  if (quiet.length) {
+    const more = add(el("details"), el("summary", "muted", `Sorun görülmeyen ${quiet.length} başlık`));
+    for (const s of quiet) more.appendChild(reason(s));
+    why.appendChild(more);
+  }
+  body.appendChild(why);
+  const fresh = (r.findings || []).filter((f) => f.new || f.worse);
+  if (fresh.length) {
+    const part = add(el("div", "section"), el("h2", "", "Bu değişiklikle gelen sorunlar"));
+    for (const f of fresh.slice(0, 8)) {
+      part.appendChild(add(el("div", "finding"), el("span", `sev ${f.severity}`, SEVERITY[f.severity] || f.severity),
+        add(el("div"), el("h3", "", f.title), el("div", "where", f.line ? `${f.file}:${f.line}` : f.file)), el("span", "muted", f.new ? "Yeni" : "Kötüleşti")));
+    }
+    if (fresh.length > 8) part.appendChild(el("p", "muted", `${fresh.length - 8} sorun daha var.`));
+    body.appendChild(part);
+  }
+  body.appendChild(add(el("details", "section"), el("summary", "muted", "PR yorumu olarak kopyalanacak metin"), el("pre", "", r.markdown)));
+}
+
+/* --- spending ----------------------------------------------------------------------------------- */
+
+function spendRows(title, rows) {
+  const peak = Math.max(...rows.map((r) => r[1])) || 1;
+  const part = add(el("div", "section"), el("h2", "", title));
+  for (const [name, value] of rows) {
+    const fill = el("div");
+    fill.style.width = (value / peak) * 100 + "%";
+    part.appendChild(add(el("div", "spend-row"), el("span", "", name), add(el("div", "bar"), fill), el("span", "", usd(value))));
+  }
+  return part;
+}
+
+async function loadSpend() {
+  const costs = await api(P("/costs"));
+  const body = $("spend-body");
+  const { spent_usd: spent, limit_usd: limit } = project.budget;
+  const total = el("div", "score", usd(costs.total_usd));
+  total.style.margin = "26px 0 10px";
+  body.replaceChildren(total);
+  body.appendChild(limit
+    ? el("p", spent >= limit ? "err" : "muted", `Haftalık sınırın ${usd(limit)}.` + (spent >= limit ? " Sınır doldu; yeni istekler onayın olmadan çalışmaz." : ` ${usd(limit - spent)} kaldı.`))
+    : el("p", "muted", "Haftalık sınır yok. Koymak için projedeki tokenwise.toml dosyasına budget_usd_week = 2.0 gibi bir satır ekle."));
+  if (!costs.runs) return void body.appendChild(el("p", "muted", "Son 7 günde model kullanılmadı."));
+  body.appendChild(el("p", "muted", `${costs.runs} istek gönderildi.` + (costs.total_usd ? "" : " Yerel modeller ücretsizdir.")));
+  if (!costs.total_usd) return;
+  const names = { tokenwise: "Değişiklik", plan: "Plan", chat: "Sohbet", review: "Kontrol" };
+  body.appendChild(spendRows("Neye harcandı", Object.entries(costs.by_method).filter(([, v]) => v).map(([k, v]) => [names[k] || k, v])));
+  body.appendChild(spendRows("Günlere göre", costs.by_day.map((d) => [new Date(d.day + "T12:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long" }), d.cost_usd])));
+}
+
+/* --- composer -------------------------------------------------------------------------------------- */
+
+const PLACEHOLDER = {
+  auto: "Örn: Giriş ekranına şifre uzunluk kontrolü ekle",
+  change: "Ne değişsin? Örn: Giriş ekranına şifre uzunluk kontrolü ekle",
+  explain: "Neyi merak ediyorsun? Örn: Giriş nasıl çalışıyor?",
+  plan: "Hedefin ne? Örn: Kayıt ekranına e-posta doğrulaması ekle",
+  refine: "Örn: En az 8 değil 10 karakter olsun",
+};
+
+function setIntent(next) {
+  intent = next;
+  for (const b of $("intent").children) b.setAttribute("aria-pressed", b.dataset.intent === next);
+  $("intent").hidden = next === "refine";
+  $("input").placeholder = PLACEHOLDER[next];
+}
+
+function grow() {
+  const t = $("input");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 240) + "px";
+}
+
+let estimateTimer = null;
+function estimateSoon() {
+  clearTimeout(estimateTimer);
+  $("estimate").textContent = "";
+  if ($("input").value.trim().length < 10 || !ready) return;
+  estimateTimer = setTimeout(async () => {
+    const text = $("input").value;
+    try {
+      const e = await api(P("/estimate"), { request: text, files: picked });
+      if ($("input").value !== text) return;
+      $("estimate").textContent = e.est_usd ? `Okuma maliyeti yaklaşık ${usd(e.est_usd)}` : "Yerel model, ücretsiz";
+      $("estimate").title = `Yaklaşık ${e.input_tokens.toLocaleString("tr-TR")} token okunacak. Modelin yazacağı cevap bu tahmine dahil değil.`;
+    } catch { /* an estimate is only a convenience */ }
+  }, 700);
 }
 
 function pickHint(text) {
+  $("pick-hint").hidden = !text;
   $("pick-hint").textContent = text;
 }
 
 function renderChips() {
-  $("chips").textContent = "";
+  $("chips").replaceChildren();
   for (const f of picked) {
-    const chip = el("span", "chip", f);
-    const x = button("×", () => { picked = picked.filter((p) => p !== f); renderChips(); });
-    x.style.padding = "0 6px";
-    chip.appendChild(x);
-    $("chips").appendChild(chip);
+    const x = button("×", () => { picked = picked.filter((p) => p !== f); renderChips(); estimateSoon(); });
+    x.setAttribute("aria-label", `${f} dosyasını çıkar`);
+    $("chips").appendChild(add(el("span", "chip", f), x));
   }
 }
 
@@ -918,162 +1173,130 @@ $("pick").addEventListener("change", () => {
   if (!project.files.includes(f)) return pickHint(`"${f}" projede yok. Listeden bir dosya seç.`);
   if (picked.includes(f)) return pickHint(`${f} zaten ekli.`);
   if (picked.length >= 8) return pickHint("En fazla 8 dosya eklenebilir.");
-  picked.push(f);
+  picked = [...picked, f];
   renderChips();
+  estimateSoon();
   pickHint("");
 });
 
-function setMode(next) {
-  mode = next;
-  $("mode-chat").classList.toggle("on", next === "chat");
-  $("mode-change").classList.toggle("on", next === "change");
-  $("mode-plan").classList.toggle("on", next === "plan");
-  $("intent").style.display = next === "chat" ? "" : "none";
-  $("input").placeholder = next === "plan"
-    ? "Hedefi yaz. Örn: kayıt ekranına e-posta doğrulaması ekle"
-    : next === "chat"
-      ? "Ne istiyorsun? Değişiklik, açıklama, plan ya da düzeltme yazabilirsin"
-      : "Ne değişsin? Örn: login fonksiyonuna şifre uzunluk kontrolü ekle";
-}
-
-function setChat(intent) {
-  setMode("chat");
-  $("intent").value = intent;
-  $("input").focus();
-}
+/* --- project ------------------------------------------------------------------------------------------ */
 
 async function loadProject(id) {
   pid = id;
-  localStorage.setItem("tw-project", id);
+  document.body.dataset.ready = "";
+  store.set("tw-project", id);
   picked = [];
   sid = null;
-  log.textContent = "";
+  health = null;
+  activeFinding = null;
+  closeBanner();
+  setIntent("auto");
+  log.replaceChildren();
+  $("health-body").replaceChildren();
+  $("risk-body").replaceChildren();
+  $("welcome").hidden = false;
   renderChips();
   project = await api(P(""));
-  $("sub").textContent = `${project.files.length} dosya · harita ≈ ${project.map_tokens.toLocaleString("tr-TR")} token${project.git ? " · git" : ""}`;
-  $("files").textContent = project.files.join("\n");
-  $("file-list").textContent = "";
-  for (const f of project.files) {
-    const o = el("option");
-    o.value = f;
-    $("file-list").appendChild(o);
-  }
-  $("model").textContent = "";
-  for (const m of ["", ...project.models]) {
-    const o = el("option", "", m || "Otomatik (merdiven)");
-    o.value = m;
-    $("model").appendChild(o);
-  }
-  await loadSessions();
-  await refresh();
-  loadHealth().catch(() => {});
-  const lastSession = localStorage.getItem("tw-session-" + id);
-  if (lastSession) openSession(lastSession).catch(() => rememberSession(null));
+  $("file-list").replaceChildren(...project.files.map((f) => { const o = el("option"); o.value = f; return o; }));
+  $("model").replaceChildren(...["", ...project.models].map((m) => { const o = el("option", "", m || "Otomatik (önce en ucuz model)"); o.value = m; return o; }));
+  $("risk-form").hidden = !project.git;
+  if (!project.git) $("risk-body").replaceChildren(el("p", "warn", "Bu klasör bir git deposu değil. Yayın riski, değişiklikleri git geçmişiyle karşılaştırarak hesaplanır."));
+  await Promise.all([loadSessions(), refresh(), loadHealth(), checkSetup()]);
+  const last = store.get("tw-session-" + id);
+  if (last) await openSession(last, false).catch(() => rememberSession(null));
+  document.body.dataset.ready = "1";
 }
 
 async function refresh() {
   if (!pid) return;
-  const current = await api(P(""));
-  project = current;
-  const { spent_usd: spent, limit_usd: limit } = current.budget;
-  $("budget-bar").style.width = limit ? Math.min(100, (spent / limit) * 100) + "%" : "0%";
-  $("budget-text").textContent = limit
-    ? `$${spent.toFixed(4)} / $${limit.toFixed(2)} (son 7 gün)${spent >= limit ? " · doldu" : ""}`
-    : `$${spent.toFixed(4)} (son 7 gün, limit yok)`;
-  $("budget-text").className = limit && spent >= limit ? "err" : "muted";
-  const costs = await api(P("/costs"));
-  $("costs").textContent = "";
-  const names = { tokenwise: "Değişiklik", plan: "Plan", chat: "Sohbet", review: "İnceleme" };
-  for (const [method, usd] of Object.entries(costs.by_method)) {
-    $("costs").appendChild(el("div", "", `${names[method] || method}: $${usd.toFixed(4)}`));
-  }
-  if (!costs.runs) {
-    $("costs").appendChild(el("div", "", "Bu dönemde harcama yok."));
-  } else {
-    const peak = Math.max(...costs.by_day.map((d) => d.cost_usd)) || 1;
-    for (const d of costs.by_day) {
-      const bar = el("div", "bar");
-      const fill = el("div");
-      fill.style.width = (d.cost_usd / peak) * 100 + "%";
-      bar.appendChild(fill);
-      $("costs").append(el("div", "", `${d.day.slice(5)}  $${d.cost_usd.toFixed(4)}`), bar);
-    }
-  }
+  project = await api(P(""));
+  $("nav-spend").textContent = usd(project.budget.spent_usd);
+  if (!$("view-spend").hidden) loadSpend();
   const plans = await api(P("/plans"));
-  $("plans").textContent = "";
-  for (const p of plans) {
-    const b = button(`${p.goal.slice(0, 40)}  ${p.done}/${p.total}`, () => openPlan(p.id));
-    b.className = "plan-link";
-    $("plans").appendChild(b);
-  }
-  if (!plans.length) $("plans").appendChild(el("div", "muted", "Henüz plan yok."));
+  $("plans-wrap").hidden = !plans.length;
+  $("plans").replaceChildren(...plans.map((p) => {
+    const b = button(`${p.done}/${p.total}  ${p.goal}`, () => openPlan(p.id));
+    b.title = p.goal;
+    return b;
+  }));
+}
+
+function loadFailed(e) {
+  addAssistant().appendChild(el("p", "err", e.message === "Erişim anahtarı gerekli."
+    ? "Erişim anahtarı gerekli. Sayfayı terminalde yazan adresle (sonunda ?token=… olan) aç."
+    : e.message));
 }
 
 async function loadProjects() {
   const list = await api("/api/projects");
-  $("project").textContent = "";
-  for (const p of list) {
-    const o = el("option", "", p.name);
-    o.value = p.id;
-    $("project").appendChild(o);
-  }
-  const saved = localStorage.getItem("tw-project");
-  const first = list.find((p) => p.id === saved) || list[0];
-  if (!first) {
-    $("sub").textContent = "Bu sunucuda proje yok. tokenwise serve --root <klasör> ile başlat.";
-    return;
-  }
+  $("project").replaceChildren(...list.map((p) => { const o = el("option", "", p.name); o.value = p.id; o.title = p.root; return o; }));
+  const first = list.find((p) => p.id === store.get("tw-project")) || list[0];
+  if (!first) throw new Error("Bu sunucuda proje yok. tokenwise serve --root <klasör> ile başlat.");
   $("project").value = first.id;
   await loadProject(first.id);
 }
 
-$("project").onchange = () => loadProject($("project").value);
-$("undo").onclick = async () => {
-  try {
-    const r = await api(P("/undo"), {});
-    addAssistant().appendChild(el("div", "ok", "Geri alındı: " + r.undone.join(", ")));
-    refresh();
-  } catch (e) {
-    addAssistant().appendChild(el("div", "err", e.message));
-  }
-};
+/* --- events --------------------------------------------------------------------------------------------- */
+
+$("project").onchange = () => loadProject($("project").value).catch(loadFailed);
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.dataset.view);
+for (const b of $("intent").children) b.onclick = () => { setIntent(b.dataset.intent); $("input").focus(); };
+for (const b of document.querySelectorAll("[data-start]")) {
+  b.onclick = () => {
+    if (b.dataset.start !== "health") { setIntent(b.dataset.start); $("input").focus(); return; }
+    show("health");
+    runScan();
+  };
+}
 $("send").onclick = send;
-$("estimate-btn").onclick = estimate;
 $("scan-btn").onclick = runScan;
-$("findings-btn").onclick = showFindings;
 $("risk-btn").onclick = runRisk;
-$("mode-chat").onclick = () => setMode("chat");
-$("mode-change").onclick = () => setMode("change");
-$("new-session").onclick = () => { rememberSession(null); log.textContent = ""; loadSessions(); };
+$("risk-base").addEventListener("keydown", (e) => { if (e.key === "Enter") runRisk(); });
+$("new-session").onclick = newSession;
+$("banner-x").onclick = () => { closeBanner(); setIntent("auto"); picked = []; renderChips(); $("input").value = ""; grow(); estimateSoon(); };
+$("options-btn").onclick = () => {
+  $("options").hidden = !$("options").hidden;
+  $("options-btn").setAttribute("aria-expanded", !$("options").hidden);
+};
+let undoArmed = null;
+$("undo").onclick = () => {  // two clicks, because it changes files
+  if (!undoArmed) {
+    $("undo").textContent = "Emin misin? Geri almak için tekrar bas";
+    undoArmed = setTimeout(() => { undoArmed = null; $("undo").textContent = "Son değişikliği geri al"; }, 5000);
+    return;
+  }
+  clearTimeout(undoArmed);
+  undoArmed = null;
+  $("undo").textContent = "Son değişikliği geri al";
+  undoLast((cls, text) => addAssistant(false).appendChild(el("div", cls, text)));
+};
 $("speak").onchange = () => { speakReplies = $("speak").checked; };
 const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (Rec) {
+  $("mic").hidden = false;
   $("mic").onclick = () => {
     const r = new Rec();
     r.lang = "tr-TR";
-    r.interimResults = false;
+    r.onstart = () => { $("mic").textContent = "Dinliyorum…"; };
+    r.onend = () => { $("mic").textContent = "Sesle yaz"; };
+    r.onerror = () => hint("Ses alınamadı. Mikrofon iznini kontrol et.", "warn");
     r.onresult = (e) => {
-      const said = e.results[0][0].transcript;
-      $("input").value = ($("input").value ? $("input").value + " " : "") + said;
+      $("input").value = ($("input").value ? $("input").value + " " : "") + e.results[0][0].transcript;
+      grow();
+      estimateSoon();
     };
     r.start();
   };
-} else {
-  $("mic").disabled = true;
-  $("mic").title = "Bu tarayıcı ses girişini desteklemiyor";
 }
-$("mode-plan").onclick = () => setMode("plan");
-$("sbs").onchange = () => { localStorage.setItem("tw-sbs", $("sbs").checked ? "1" : ""); rerenderDiffs(); };
-$("sbs").checked = localStorage.getItem("tw-sbs") === "1";
+$("sbs").onchange = () => { store.set("tw-sbs", $("sbs").checked ? "1" : ""); rerenderDiffs(); };
+$("sbs").checked = store.get("tw-sbs") === "1";
+$("input").addEventListener("input", () => { grow(); estimateSoon(); });
 $("input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
 });
-setMode("chat");
-loadProjects().catch((e) => {
-  $("sub").textContent = e.message === "Erişim anahtarı gerekli."
-    ? "Erişim anahtarı gerekli. Sayfayı terminalde yazan adresle (sonunda ?token=… olan) aç."
-    : e.message;
-});
+$("history").open = window.matchMedia("(min-width: 821px)").matches;
+setIntent("auto");
+loadProjects().catch(loadFailed);
 </script>
 </body>
 </html>

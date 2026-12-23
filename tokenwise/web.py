@@ -8,6 +8,7 @@ Endpoints (pid is a project id from GET /api/projects):
   GET  /                                        the page
   GET  /api/projects                            the projects served
   GET  /api/projects/{pid}                      files, map size, models, budget, git or not
+  GET  /api/projects/{pid}/setup                is a model ready; if not, how to fix it
   POST /api/projects/{pid}/estimate             rough input tokens and cost before running
   POST /api/projects/{pid}/ask                  one change request (also used to run a thread)
   POST /api/projects/{pid}/apply                write an earlier proposal; runs the check after
@@ -71,6 +72,7 @@ from .services.records import (  # noqa: F401 - parse_plan is part of this modul
     session_summaries,
     set_thread_status,
 )
+from .services.setup import check_setup
 from .textio import read_source
 
 STATIC_PAGE = Path(__file__).parent / "static" / "index.html"
@@ -207,7 +209,7 @@ def create_app(roots, llm_factory=None, token: str = "") -> FastAPI:
         try:
             return fn(*args, **kwargs)
         except MODEL_ERRORS as exc:
-            raise HTTPException(400, str(exc)) from None
+            raise HTTPException(400, turkish_error(str(exc))) from None
 
     # --- routes --------------------------------------------------------------------------
 
@@ -237,6 +239,13 @@ def create_app(roots, llm_factory=None, token: str = "") -> FastAPI:
                 "limit_usd": settings.budget_usd_week,
             },
         }
+
+    @app.get("/api/projects/{pid}/setup")
+    def setup(pid: str) -> dict:
+        settings = load_settings(project(pid).root)
+        if llm_factory is not None:  # the caller supplies the model
+            return {"ready": True, "provider": settings.provider, "message": "", "options": []}
+        return check_setup(settings)
 
     # --- RepoDoctor and ReleaseGuard -----------------------------------------------------
 

@@ -7,6 +7,13 @@ a change that breaks existing use bumps major.
 
 First release.
 
+- Web page rebuilt around what the user wants to do: a start screen with four tasks, separate
+  pages for project health, release risk and spending, one input with the rarely used settings
+  tucked away, everything in Turkish, dark mode and phone layout. A missing model is reported
+  when the page opens, with the commands that fix it (`GET /api/projects/{pid}/setup`), and
+  the request already written is kept. "Düzelttir" on a finding prepares the request instead
+  of sending it.
+
 - Hosted worker under load and failure, tested against PostgreSQL (`tests/test_server_load.py`):
   8 workers with 300 events arriving, a 50-request webhook storm, a worker process killed
   mid-job, a dropped and a refused database connection. Two fixes came out of it: a job

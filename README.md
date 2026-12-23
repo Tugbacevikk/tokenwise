@@ -413,10 +413,14 @@ pip install "tokenwise-coder[web]"
 tokenwise serve --root C:\projem                 # birden çok proje için --root tekrarla
 ```
 
-Adres `http://127.0.0.1:8765` olur ve yalnızca bu bilgisayardan erişilir. Sayfada:
+Adres `http://127.0.0.1:8765` olur ve yalnızca bu bilgisayardan erişilir. Sayfada dört bölüm var:
 
-- **Değişiklik iste:** isteğini yaz, model ve dosyaları seç (boş bırakırsan seçici bulur), önce tahmin al, sonra gönder. Öneri satır içi diff olarak gelir; **Uygula**, **Vazgeç** ya da git deposuysa **Commit'le**.
-- **Planla:** bir hedef yaz; iş parçacıklarına bölünür, her birinin hazır prompt'u vardır. Kopyalayabilir, tek tek ya da **Planı sırayla çalıştır** ile çalıştırabilirsin. Planlar `.tokenwise/plans/` altında kalır ve Markdown olarak indirilebilir.
+- **Çalış:** isteğini kendi cümlenle yaz. "Otomatik" ne istediğini kendisi anlar; istersen **Değiştir**, **Açıkla** ya da **Planla** seç. Değişiklik önce fark olarak, yanında model, token ve tutarı gösteren bir fişle gelir. **Uygula** demeden dosyalar değişmez, uyguladıktan sonra **Geri al** ya da **Commit'le** diyebilirsin. Planlar `.tokenwise/plans/` altında kalır.
+- **Proje sağlığı:** sorunları önem sırasıyla gösterir. **Düzelttir** isteği hazırlar, göndermeden önce okuyup düzenleyebilirsin. Model kullanmaz.
+- **Yayın riski:** çalıştığın değişiklikleri ana dalla karşılaştırır, kontrol listesi verir. Model kullanmaz.
+- **Harcama:** son 7 günün tutarı, neye ve hangi gün harcandığı.
+
+Model bağlı değilse sayfa bunu açılışta söyler ve kurulum komutlarını gösterir. Model seçimi, dosya ekleme ve yan yana fark **Seçenekler** altındadır.
 
 Başka bir adresten erişmek istersen (`--host 0.0.0.0`) `--token` vermek zorunludur; sayfa bu anahtarı her istekte gönderir.
 
