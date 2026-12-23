@@ -21,8 +21,8 @@ Rules:
 - Write the minimum code. Do not add features, refactors, comments or tests nobody asked for.
 - Reuse existing functions and installed or standard libraries instead of new helpers.
 - Never rewrite a whole file. Change only the lines that must change.
-- To add code, put one existing neighbouring line in SEARCH and repeat it unchanged after \
-=======, next to the new lines. A line you leave out there is deleted.
+- SEARCH holds one to five lines, never the whole file. Lines of SEARCH that you do not repeat \
+after ======= are deleted.
 - If the request needs changes in several places, write one block for each.
 - Reply ONLY with edit blocks. No explanations before or after them.
 
@@ -44,8 +44,8 @@ full."""
 
 # Closes every edit request. Small models follow what they read last, and copied the path of an
 # example in the instructions into their answer; here the path is the real one.
-EDIT_REMINDER = """Now write the edit. Start your reply like this, and copy the lines to change \
-from the file above:
+EDIT_REMINDER = """Now write the edit. After SEARCH copy only the one to five lines that change, \
+then =======, then the new lines. Start your reply like this:
 {path}
 <<<<<<< SEARCH"""
 

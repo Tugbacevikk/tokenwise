@@ -132,6 +132,44 @@ def parse_edits(text: str, default_path: str | None = None) -> list[Edit]:
     return edits
 
 
+_OPEN_BLOCK = re.compile(
+    r"\A\s*(?:```[^\n]*\n)?(?P<path>[^\n]+)\n(?:```[^\n]*\n)?<{4,9} SEARCH[ \t]*\n(?P<body>.+)\Z",
+    re.S,
+)
+_MARKERS = re.compile(r"^(?:<{4,9} SEARCH|={4,9}|>{4,9} REPLACE|```.*)[ \t]*$", re.M)
+
+
+def parse_open_block(text: str, sent: list[str], root: Path, all_files: list[str]) -> Edit | None:
+    """The whole changed file written into a block that never gets its second half: small
+    models start with SEARCH, copy the file, and change the lines on the way. Accepted under
+    the same conditions as a whole file, and only when it differs from the original."""
+    match = _OPEN_BLOCK.match(text.replace("\r\n", "\n"))
+    if match is None or _EDIT_BLOCK.search(text.replace("\r\n", "\n")):
+        return None
+    body = _MARKERS.sub("", match.group("body")).strip("\n")
+    whole = parse_whole_file(f"{match.group('path')}\n{body}\n", sent, root, all_files)
+    if whole is None or not _keeps_most(whole.search, whole.replace):
+        return None  # cut off half-way: the rest of the file would be lost
+    return whole
+
+
+def _keeps_most(old: str, new: str) -> bool:
+    before = set(old.splitlines())
+    return len(before & set(new.splitlines())) >= 0.8 * len(before)
+
+
+def _whole_from_empty_search(edits: list[Edit], root: Path) -> None:
+    """An empty SEARCH for a file that has content, followed by the complete file: the model
+    means "replace it all". Same conditions as for a whole file."""
+    for edit in edits:
+        target = root / edit.path
+        if edit.search.strip() or edit.whole or not target.is_file():
+            continue
+        old = read_source(target, strict=False)
+        if old and _keeps_most(old, edit.replace) and not _ELIDED.search(edit.replace):
+            edit.whole, edit.replace = True, edit.replace.strip("\n") + "\n"
+
+
 def place_edits(edits: list[Edit], sent: list[str], root: Path, all_files: list[str]) -> list[Edit]:
     """Gives a block whose path does not exist to the one shown file its SEARCH lines are in.
     Small models invent paths or copy one from an example, while the edit itself is right. A
@@ -368,6 +406,7 @@ def propose(
     last: Proposal | None = None
     doubtful: Proposal | None = None  # applies, but seems to miss the request
     before_growth: tuple[list[str], dict[str, list[str]]] | None = None
+    too_large: set[str] = set()  # asked for, but do not fit the model's context
     for model in models:
         attempts = 0
         while attempts < ATTEMPTS_PER_MODEL:
@@ -386,6 +425,9 @@ def propose(
             except ContextTooLongError:
                 if before_growth is None:
                     raise
+                too_large |= (set(paths) - set(before_growth[0])) | (
+                    set(before_growth[1]) - set(focus)
+                )
                 paths, focus = before_growth  # take back the files it asked for
                 before_growth = None
                 attempts += 1
@@ -396,6 +438,7 @@ def propose(
             replies.append(reply)
 
             asked = [resolve_path(p, all_files) for p in parse_need_files(reply.text)]
+            asked = [p for p in asked if p not in too_large]
             needed = [p for p in asked if p in all_files and p not in paths]
             unfocus = [p for p in asked if p in focus]
             if needed or unfocus:
@@ -411,9 +454,15 @@ def propose(
                 if edit.path not in all_files:
                     edit.path = resolve_path(resolve_path(edit.path, paths), all_files)
             edits = place_edits(edits, paths, settings.root, all_files)
+            _whole_from_empty_search(
+                [e for e in edits if e.path in paths and e.path not in focus], settings.root
+            )
             if not edits:
                 whole = parse_whole_file(reply.text, [p for p in paths if p not in focus],
                                          settings.root, all_files)  # fmt: skip
+                whole = whole or parse_open_block(
+                    reply.text, [p for p in paths if p not in focus], settings.root, all_files
+                )
                 edits = [whole] if whole else []
             if not edits:
                 last_problem = "the reply had no edit blocks"

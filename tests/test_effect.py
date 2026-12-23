@@ -86,7 +86,7 @@ def test_a_new_file_is_created_even_with_made_up_search_lines(root, fake):
 def test_a_file_too_large_to_add_is_taken_back(root, fake):
     (root / "big.py").write_text("x = 1\n" * 50)
     good = edit("a.py", "    return data[:size]", "    return data[:size] or []")
-    inner = fake("NEED_FILES: big.py", good)
+    inner = fake("NEED_FILES: big.py", "NEED_FILES: big.py", good)
 
     class Limited:
         def complete(self, **call):
@@ -95,5 +95,21 @@ def test_a_file_too_large_to_add_is_taken_back(root, fake):
             return inner.complete(**call)
 
     done = propose("boş liste dönsün", ["a.py"], Settings(root=root), Limited(),
-                   ["a.py", "big.py"], ["small"])  # fmt: skip
+                   ["a.py", "big.py"], ["small", "big"])  # fmt: skip
     assert done.changes and done.files_sent == ["a.py"]
+
+
+def test_a_whole_file_inside_a_block_is_understood(root, fake):
+    changed = OLD.replace("data[:size]", "data[:size] or []")
+    settings, files = Settings(root=root), ["a.py"]
+    replies = [
+        f"a.py\n<<<<<<< SEARCH\n{changed}",
+        f"a.py\n<<<<<<< SEARCH\n{changed}>>>>>>> REPLACE\n",
+        f"a.py\n<<<<<<< SEARCH\n=======\n{changed}>>>>>>> REPLACE",
+    ]
+    for reply in replies:
+        done = propose("boş liste dönsün", files, settings, fake(reply), files, ["small"])
+        assert [c.new for c in done.changes] == [changed], reply
+    cut = f"a.py\n<<<<<<< SEARCH\n{OLD.splitlines()[0]}\n"  # stopped after the first line
+    done = propose("boş liste dönsün", files, settings, fake(cut, cut), files, ["small"])
+    assert not done.changes
