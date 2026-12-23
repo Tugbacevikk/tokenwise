@@ -5,6 +5,9 @@ a change that breaks existing use bumps major.
 
 ## 1.1.0 — unreleased
 
+- Measured against 1.0.0 with small local models: on four unseen tasks the ladder went from 0/12
+  to 9/12 and qwen2.5-coder:7b from 3/12 to 6/12; on the 11 known tasks little changed (18/33 to
+  18/33 and 21/33 to 22/33). Few tasks: a direction, not a proof.
 - An edit that applies but misses the request no longer counts as success: only comments, imports
   or type hints changed, a new name the request gives was never written, or a method that is
   still called was deleted. The model is asked again, then the stronger one.

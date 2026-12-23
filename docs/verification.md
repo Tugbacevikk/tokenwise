@@ -117,6 +117,24 @@ Sınırlar:
 - Merdiven 7b'yi tek başına geçemedi: küçük model uygulanabilen ama yanlış bir değişiklik verince iş büyüğe geçmiyor. `check` komutu yazılırsa geçer; bu ölçümde yazılı değildi.
 - Kalan görevlerin (büyük projeler) ölçümü bu tablo yazılırken sürüyordu. Claude ve diğer büyük modeller ölçülmedi.
 
+## 6. 1.1.0 ölçümü ve görülmemiş görevler
+
+23 Aralık 2026, aynı makineler ve modeller. Görülmemiş görevler (`benchmark/unseen`) model çalıştırılmadan önce commit edildi; 1.0.0 ve 1.1.0 aynı görevlerde çalıştırıldı (1.0.0 → 1.1.0):
+
+| Görülmemiş görev | 1.5b | 3b | 7b | Merdiven |
+| --- | :---: | :---: | :---: | :---: |
+| humanize-oxford-comma | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 3 |
+| cachetools-fullness | 0 → 0 | 2 → 0 | 0 → 3 | 0 → 3 |
+| clsx-map | 0 → 0 | 0 → 0 | 3 → 3 | 0 → 0 |
+| mux-method-spaces | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 3 |
+| **Toplam (12)** | 0 → 0 | 2 → 0 | 3 → 6 | 0 → 9 |
+
+- `slugify-negative-length` 1.1.0 ile ölçülemedi: 7b modeli 30 dakikada cevap vermedi. 1.0.0'da hiçbir model çözememişti (0/12).
+- `boltons` ve `ms` görevleri bu satırlar yazılırken sürüyordu.
+- Kural ihlali sayılabilecek bir nokta: "istenen dosya bağlama sığmıyor" düzeltmesi yapılırken `mux` görevinin hatası da görülmüştü (aynı hata bilinen bir görevde de vardı). `mux` bundan sonra görülmüş sayılmalı; o çıkarılırsa merdiven 0 → 6 (9 denemede).
+- Bilinen 11 görevde toplam: 1.5b 3 → 3, 3b 14 → 18, 7b 21 → 22, merdiven 18 → 18. Yani bilinen görevlerde kazanç küçük. `su-server` merdivende düzeldi, `typo` geriledi. Bu 11'in dışındaki `kargo` görevinde merdiven 3 → 0 geriledi.
+- Aynı model aynı soruya çoğunlukla aynı cevabı verir; üç tekrar üç bağımsız deneme değildir. Asıl örnek sayısı görev sayısıdır ve azdır.
+
 ## Durum
 
 | Adım | Durum |
@@ -125,4 +143,4 @@ Sınırlar:
 | 2. İnsan etiketleri | Tablolar hazır, gözden geçiren bekleniyor |
 | 3. Görülmemiş görevler | Gönüllü kullanıcı bekleniyor |
 | 4. Kontrol kalitesi, büyük depo | Ölçüldü (yukarıda) |
-| 5. Üç model, üç tekrar | 11 görevde ölçüldü, büyük projeler sürüyor |
+| 5. Üç model, üç tekrar | 11 bilinen, 4 görülmemiş görevde ölçüldü |
