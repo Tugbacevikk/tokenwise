@@ -1,0 +1,37 @@
+name: Benchmark task / Ölçüm görevi
+description: A real task from your own project, to measure tokenwise on code its author has never seen
+labels: ["benchmark-task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tasks written by other people are the only honest way to measure this tool. Five minutes is enough.
+        Başkalarının yazdığı görevler bu aracı ölçmenin tek dürüst yolu. Beş dakika yeter; Türkçe yazabilirsin.
+  - type: input
+    id: repo
+    attributes:
+      label: Public repository and commit / Herkese açık repo ve commit
+      placeholder: owner/name @ 1a2b3c4
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: The request, as you would type it / İstek, araca yazacağın gibi
+      placeholder: natural_list should take an oxford_comma option (default False) ...
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: How can one tell it is right? / Doğru olduğu nasıl anlaşılır?
+      description: A test, or a few examples of input and expected output. / Bir test ya da birkaç girdi ve beklenen çıktı.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules / Kurallar
+      options:
+        - label: I have not tried this task with tokenwise. / Bu görevi tokenwise ile denemedim.
+          required: true

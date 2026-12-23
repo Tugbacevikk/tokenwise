@@ -129,7 +129,9 @@ sending the whole project. That is an upper bound for the saving, not a typical 
 - [Measurements](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/measurements.md) and [how to check them](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/verification.md) (Turkish)
 - [Changelog](https://github.com/Tugbacevikk/tokenwise/blob/main/CHANGELOG.md)
 
-Bugs and ideas are welcome in [Issues](https://github.com/Tugbacevikk/tokenwise/issues). For code:
+**The most useful thing you can give is a [task from your own project](https://github.com/Tugbacevikk/tokenwise/issues/new?template=benchmark_task.yml)**:
+it shows how the tool does on code its author has never seen. Wrong warnings are worth a
+[report](https://github.com/Tugbacevikk/tokenwise/issues/new?template=false_alarm.yml) too. For code:
 `pip install -e ".[dev]"`, then `ruff check .` and `pytest` should pass.
 
 ## License

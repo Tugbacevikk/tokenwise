@@ -1,0 +1,24 @@
+name: False alarm / Yanlış alarm
+description: The scan or the risk report warned about something that is not a problem
+labels: ["false-alarm"]
+body:
+  - type: input
+    id: finding
+    attributes:
+      label: The warning's text / Uyarının metni
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The code it points at / Gösterdiği kod
+      description: A few lines are enough. Leave out secrets. / Birkaç satır yeter, gizli bilgi koyma.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it not a problem? / Neden sorun değil?
+    validations:
+      required: true
