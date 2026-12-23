@@ -4,8 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from tokenwise import syntax
 from tokenwise.config import Settings
-from tokenwise.editor import propose
+from tokenwise.editor import parse_edits, propose
 from tokenwise.effect import doubts, new_names
 from tokenwise.guard import problems
 from tokenwise.llm import ContextTooLongError
@@ -113,3 +114,42 @@ def test_a_whole_file_inside_a_block_is_understood(root, fake):
     cut = f"a.py\n<<<<<<< SEARCH\n{OLD.splitlines()[0]}\n"  # stopped after the first line
     done = propose("boş liste dönsün", files, settings, fake(cut, cut), files, ["small"])
     assert not done.changes
+
+
+def test_a_doubled_divider_is_not_code():
+    twice = "a.py\n<<<<<<< SEARCH\nx = 1\n=======\nx = 2\n=======\n"
+    assert parse_edits(twice + ">>>>>>> REPLACE")[0].replace == "x = 2\n"
+    assert parse_edits(twice + "x = 2\n>>>>>>> REPLACE")[0].replace == "x = 2\n"
+    heading = "a.rst\n<<<<<<< SEARCH\nTitle\n=====\n=======\nNew\n=======\n>>>>>>> REPLACE"
+    assert parse_edits(heading)  # only read, never raises
+
+
+def change(path, old, new):
+    return SimpleNamespace(path=path, old=old, new=new)
+
+
+def test_markers_lost_files_and_broken_syntax_are_problems(tmp_path):
+    long = "".join(f"const a{n} = {n};\n" for n in range(40))
+
+    def found(old, new, request="add a check", path="a.js"):
+        return problems(tmp_path, [change(path, old, new)], [path], request)
+
+    assert "marker" in found(long, long + "=======\n")[0]
+    assert "removes" in found(long, "const a0 = 0;\n")[0]
+    assert not found(long, "const a0 = 0;\n", "remove the constants we do not use")
+    if syntax.available(syntax.JAVASCRIPT):
+        assert "line 41" in found(long, long + "if (a1 { }\n")[0]
+        assert not found(long, long + "if (a1) { }\n")
+
+
+def test_an_attribute_the_class_never_sets_is_a_problem(tmp_path):
+    old = "class Cart:\n    def total(self):\n        return 1\n"
+    new = old.replace("return 1", "return 1 - self.discount")
+
+    def found(text, before=old):
+        return problems(tmp_path, [change("c.py", before, text)], ["c.py"])
+
+    assert "`self.discount`" in found(new)[0]
+    assert not found(new + "\n    def off(self, d):\n        self.discount = d\n")
+    assert not found(new.replace("class Cart:", "class Cart(Base):"))
+    assert not found(new.replace("class Cart:", "class Cart:\n    discount = 0\n"))

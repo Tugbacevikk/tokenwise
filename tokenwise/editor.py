@@ -118,6 +118,19 @@ def clean_path(line: str | None) -> str | None:
     return normalize_path(line)
 
 
+_DIVIDER = re.compile(r"^[ \t]*={7}[ \t]*\n", re.M)
+
+
+def _one_answer(search: str, replace: str) -> str:
+    """Small models sometimes write the ======= line twice, with nothing or the same change
+    again after it. The first non-empty part is the change; the line itself is never code,
+    unless the original has such lines (a reStructuredText heading)."""
+    if _DIVIDER.search(search):
+        return replace
+    parts = [p for p in _DIVIDER.split(replace) if p.strip()]
+    return parts[0] if parts else ("" if _DIVIDER.search(replace) else replace)
+
+
 def parse_edits(text: str, default_path: str | None = None) -> list[Edit]:
     """Edit blocks in a reply. A block without a usable path line goes to the previous block's
     file, or to `default_path` when only one file was sent."""
@@ -128,7 +141,8 @@ def parse_edits(text: str, default_path: str | None = None) -> list[Edit]:
             path = edits[-1].path if edits else default_path
         if path is None:
             continue
-        edits.append(Edit(path, match.group("search"), match.group("replace")))
+        replace = _one_answer(match.group("search"), match.group("replace"))
+        edits.append(Edit(path, match.group("search"), replace))
     return edits
 
 
@@ -477,7 +491,7 @@ def propose(
                     "Copy the SEARCH lines exactly from the files above."
                 )
                 continue
-            found = guard_problems(settings.root, changes, all_files)
+            found = guard_problems(settings.root, changes, all_files, request)
             if found:
                 last_problem = "; ".join(found)
                 feedback = (

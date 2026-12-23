@@ -8,6 +8,10 @@ a change that breaks existing use bumps major.
 - An edit that applies but misses the request no longer counts as success: only comments, imports
   or type hints changed, a new name the request gives was never written, or a method that is
   still called was deleted. The model is asked again, then the stronger one.
+- More broken changes are caught before you see them, in every language: marker lines left in the
+  code, most of a file gone, JavaScript/TypeScript/Go/Java that no longer parses, `self.x` that
+  the class never sets. On 2,375 file changes people had accepted in Django, Nest, Gin and Gson
+  these checks objected to three.
 - New files are created even when the model fills in the SEARCH part. A file that is too large to
   add no longer ends the request.
 - Projects too large for more than file paths in the map: the files that match the request keep

@@ -113,7 +113,7 @@ three times per model. A task counts as solved only if its own check passes. "Be
   failures, so expect less on your own code. Claude and other large models have not been
   measured yet.
 
-With hand-written ideal answers instead of a model, 20 tasks needed 95% fewer input tokens than
+With hand-written ideal answers instead of a model, 20 tasks needed 94% fewer input tokens than
 sending the whole project. That is an upper bound for the saving, not a typical result.
 
 ## Your data

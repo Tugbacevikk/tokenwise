@@ -328,7 +328,7 @@ Görev görev döküm ve sınırları: [docs/verification.md](docs/verification.
 
 | Toplam (20 görev) | Baseline | tokenwise | Değişim |
 | --- | ---: | ---: | ---: |
-| Giriş tokeni | 1.763.113 | 95.374 | −95% |
+| Giriş tokeni | 1.763.113 | 97.692 | −94% |
 | Çıkış tokeni | 70.837 | 1.903 | −97% |
 | Maliyet ($) | 4,23 | 0,13 | −97% |
 

@@ -13,7 +13,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 1354,
+     "input": 1468,
      "output": 101
     }
    ],
@@ -50,7 +50,7 @@
     },
     {
      "model": "claude-haiku-5-5",
-     "input": 1815,
+     "input": 1929,
      "output": 81
     }
    ],
@@ -87,7 +87,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 1037,
+     "input": 1152,
      "output": 29
     }
    ],
@@ -124,7 +124,7 @@
     },
     {
      "model": "claude-haiku-5-5",
-     "input": 891,
+     "input": 1005,
      "output": 93
     }
    ],
@@ -161,7 +161,7 @@
     },
     {
      "model": "claude-opus-5-5",
-     "input": 607,
+     "input": 723,
      "output": 68
     }
    ],
@@ -198,7 +198,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 1761,
+     "input": 1877,
      "output": 74
     }
    ],
@@ -235,7 +235,7 @@
     },
     {
      "model": "claude-opus-5-5",
-     "input": 1617,
+     "input": 1730,
      "output": 128
     }
    ],
@@ -272,7 +272,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 1273,
+     "input": 1387,
      "output": 97
     }
    ],
@@ -309,7 +309,7 @@
     },
     {
      "model": "claude-opus-5-5",
-     "input": 3745,
+     "input": 3867,
      "output": 95
     }
    ],
@@ -346,7 +346,7 @@
     },
     {
      "model": "claude-opus-5-5",
-     "input": 7502,
+     "input": 7624,
      "output": 64
     }
    ],
@@ -383,7 +383,7 @@
     },
     {
      "model": "claude-opus-5-5",
-     "input": 3309,
+     "input": 3430,
      "output": 60
     }
    ],
@@ -420,7 +420,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 2428,
+     "input": 2548,
      "output": 96
     }
    ],
@@ -457,7 +457,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 2405,
+     "input": 2525,
      "output": 96
     }
    ],
@@ -494,7 +494,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 1315,
+     "input": 1429,
      "output": 65
     }
    ],
@@ -531,7 +531,7 @@
     },
     {
      "model": "claude-opus-5-5",
-     "input": 730,
+     "input": 843,
      "output": 154
     }
    ],
@@ -568,7 +568,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 713,
+     "input": 826,
      "output": 88
     }
    ],
@@ -605,7 +605,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 536,
+     "input": 651,
      "output": 79
     }
    ],
@@ -642,7 +642,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 1012,
+     "input": 1128,
      "output": 54
     }
    ],
@@ -679,7 +679,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 1057,
+     "input": 1170,
      "output": 97
     }
    ],
@@ -716,7 +716,7 @@
     },
     {
      "model": "claude-sonnet-5-5",
-     "input": 563,
+     "input": 676,
      "output": 159
     }
    ],
