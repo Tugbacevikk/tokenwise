@@ -84,7 +84,7 @@ Changelog = "https://github.com/Tugbacevikk/tokenwise/blob/main/CHANGELOG.md"
 packages = ["tokenwise"]
 
 [tool.hatch.build.targets.sdist]
-include = ["tokenwise", "tests", "README.md", "LICENSE", "CHANGELOG.md"]
+include = ["tokenwise", "tests", "README.md", "README.tr.md", "LICENSE", "CHANGELOG.md"]
 
 [tool.mypy]
 python_version = "3.11"

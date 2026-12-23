@@ -25,6 +25,10 @@ def _print_outcome(label: str, task, outcome) -> None:
     console.print(
         f"{label}: {status} · {format_usd(outcome.result.cost)}{mark[outcome.passed]}{broke}"
     )
+    if not outcome.result.ok and outcome.result.replies:  # what did the model say instead?
+        last = outcome.result.replies[-1]
+        console.print(f"[dim]last reply ({last.role}, {last.model}):[/]")
+        console.print(last.text[:1500] or "(empty)", markup=False, highlight=False)
     if outcome.passed is False and outcome.result.ok:
         for change in outcome.result.changes:
             console.print(change.diff, markup=False, highlight=False)
@@ -188,7 +192,7 @@ def benchmark_models(
                 ledger.record(found.result, method="tokenwise")
                 results[name].append(found)
         # saved after every round: a long run that is stopped keeps what it measured
-        out.write_text(matrix_markdown(results, chosen), "utf-8")
+        out.write_text(matrix_markdown(matrix_json(results), chosen), "utf-8")
         if json_out is not None:
             json_out.write_text(
                 json.dumps(matrix_json(results), ensure_ascii=False, indent=1), "utf-8"

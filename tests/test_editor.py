@@ -1,5 +1,6 @@
 import pytest
 
+from tokenwise.config import Settings
 from tokenwise.editor import (
     Edit,
     EditError,
@@ -253,3 +254,29 @@ def test_need_files_for_a_file_already_shown_says_so(settings, fake):
     llm = fake("NEED_FILES: auth.py", LENGTH_CHECK)
     propose("x", ["app/auth.py"], settings, llm, ALL_FILES, models=["m1"])
     assert "app/auth.py is already shown above in full" in llm.calls[1]["prompt"]
+
+
+def test_an_edit_with_an_invented_path_goes_to_the_file_it_matches(project, fake):
+    settings = Settings(root=project)
+    files = ["app/auth.py", "app/util.py"]
+    wrong = LENGTH_CHECK.replace(LENGTH_CHECK.splitlines()[0], "src/shop/cart.py", 1)
+    unnamed = LENGTH_CHECK.split("\n", 1)[1]
+    for reply in (wrong, "<path>\n" + unnamed, unnamed):
+        done = propose("x", files, settings, fake(reply), files, ["small"])
+        assert [c.path for c in done.changes] == ["app/auth.py"], reply
+
+
+def test_an_edit_that_changes_nothing_is_tried_again(project, fake):
+    settings = Settings(root=project)
+    same = "app/auth.py\n<<<<<<< SEARCH\n    return True\n=======\n    return True\n>>>>>>> REPLACE"
+    llm = fake(same, LENGTH_CHECK)
+    done = propose("x", ["app/auth.py"], settings, llm, ["app/auth.py"], ["small"])
+    assert done.changes and "left the file as it was" in llm.calls[1]["prompt"]
+    done = propose("x", ["app/auth.py"], settings, fake(same, same), ["app/auth.py"], ["small"])
+    assert done.error == "the edit changed nothing"
+
+
+def test_the_prompt_ends_with_the_real_path(project, fake):
+    llm = fake(LENGTH_CHECK)
+    propose("x", ["app/auth.py"], Settings(root=project), llm, ["app/auth.py"], ["small"])
+    assert llm.calls[0]["prompt"].endswith("app/auth.py\n<<<<<<< SEARCH")

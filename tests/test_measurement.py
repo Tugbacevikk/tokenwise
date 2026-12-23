@@ -13,7 +13,7 @@ from tokenwise import cli
 from tokenwise.benchmark import load_tasks, run_task, selection_markdown, selection_stats
 from tokenwise.config import Settings
 from tokenwise.lookup import named_files
-from tokenwise.matrix import matrix_markdown, wilson
+from tokenwise.matrix import matrix_json, matrix_markdown, merge, wilson
 from tokenwise.repo_map import build_map
 
 BENCH = Path(__file__).resolve().parent.parent / "benchmark"
@@ -43,7 +43,9 @@ def test_a_missed_file_shows_in_recall_and_need_files_recovers_it(fake):
     assert stats["recall_selector"] == 0.5 and stats["recall_final"] == 1
     assert stats["need_files_runs"] == stats["need_files_granted"] == 1
     assert stats["solved_after_asking"] == [1, 1] and stats["solved_when_missed"] == [1, 1]
-    assert "| Recall, selector model alone | 50% |" in selection_markdown([missed, found])
+    assert "| Recall, selector model alone | 50% |" in selection_markdown(
+        selection_stats([missed, found])
+    )
 
 
 def test_attempts_of_a_model_that_was_replaced_are_counted(fake):
@@ -76,7 +78,15 @@ def test_wilson_interval():
 
 def test_matrix_shows_tasks_solved_only_sometimes(fake):
     good, bad = outcome(fake, '["cart.py"]', FIX), outcome(fake, '["cart.py"]', *["no"] * 4)
-    text = matrix_markdown({"small": [good, bad], "ladder": [good, good]}, ["small", "big"])
+    text = matrix_markdown(
+        merge(
+            [
+                matrix_json({"small": [good], "ladder": [good]}),
+                matrix_json({"small": [bad], "ladder": [good]}),
+            ]
+        ),
+        ["small", "big"],
+    )
     assert "| typo | 1/2 | 2/2 |" in text and "small → big" in text
 
 

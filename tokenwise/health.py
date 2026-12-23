@@ -400,6 +400,10 @@ _TASKS = {
     " değiştir.",
     "unsafe-deserialize": "{file} satır {line} civarındaki güvensiz deserializasyonu güvenli bir"
     " biçimle (ör. json) değiştir ya da girdinin güvenilir olduğunu doğrula.",
+    "sql-injection": "{file} satır {line} civarındaki SQL sorgusunu parametreli hale getir: değeri"
+    " metne yapıştırmak yerine yer tutucu (?, $1) ile ayrı ver. Davranışı koru.",
+    "tls-disabled": "{file} satır {line} civarında kapatılmış sertifika denetimini aç; özel bir"
+    " sertifika gerekiyorsa onu güvenilenlere ekle.",
     "secret": "{file} satır {line} civarındaki gizli değeri koddan çıkar; ortam değişkeninden"
     " oku ve eksikse anlaşılır bir hata ver.",
     "large-file": "{file} dosyasını sorumluluklarına göre daha küçük modüllere ayırmak için"

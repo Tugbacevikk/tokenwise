@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import statistics
 
-from .benchmark import Outcome, selection_stats, to_json
+from .benchmark import Outcome, run_record, selection_from_runs, selection_markdown
 
 LADDER = "ladder"
 
@@ -26,39 +26,43 @@ def wilson(passed: int, total: int, z: float = 1.96) -> tuple[float, float]:
     return max(0.0, (middle - spread) / scale), min(1.0, (middle + spread) / scale)
 
 
-def row(outcomes: list[Outcome]) -> dict:
-    checked = [o for o in outcomes if o.passed is not None]
-    passed = sum(bool(o.passed) for o in checked)
+def row(runs: list[dict]) -> dict:
+    """The totals of one variant, from its saved runs (`benchmark.run_record`)."""
+    checked = [r for r in runs if r["passed"] is not None]
+    passed = sum(r["passed"] for r in checked)
     low, high = wilson(passed, len(checked))
-    cost = sum(o.result.cost for o in outcomes)
-    by_task: dict[str, list[bool]] = {}
-    for o in checked:
-        by_task.setdefault(o.task.name, []).append(bool(o.passed))
+    cost, seconds = sum(r["cost"] for r in runs), sum(r["seconds"] for r in runs)
     return {
         "passed": passed,
         "checked": len(checked),
         "low": low,
         "high": high,
-        "always": sum(all(v) for v in by_task.values()),
-        "sometimes": sum(any(v) and not all(v) for v in by_task.values()),
-        "never": sum(not any(v) for v in by_task.values()),
-        "regressions": sum(o.regression for o in outcomes),
+        "regressions": sum(r["regression"] for r in runs),
         "cost": cost,
         "cost_per_solved": cost / passed if passed else None,
-        "wasted": sum(o.cost_before_escalation for o in outcomes),
-        "median_seconds": statistics.median(o.seconds for o in outcomes),
-        "seconds_per_solved": sum(o.seconds for o in outcomes) / passed if passed else None,
-        "escalated": sum(o.escalated for o in outcomes),
-        "recall": selection_stats(outcomes)["recall_selected"],
+        "wasted": sum(r["cost_before_escalation"] for r in runs),
+        "median_seconds": statistics.median(r["seconds"] for r in runs) if runs else 0.0,
+        "seconds_per_solved": seconds / passed if passed else None,
+        "escalated": sum(r["escalated"] for r in runs),
     }
 
 
 def matrix_json(results: dict[str, list[Outcome]]) -> dict:
-    return {name: {"summary": row(found), **to_json(found)} for name, found in results.items()}
+    return {name: {"runs": [run_record(o) for o in found]} for name, found in results.items()}
 
 
-def matrix_markdown(results: dict[str, list[Outcome]], models: list[str]) -> str:
-    rows = {name: row(found) for name, found in results.items()}
+def merge(parts: list[dict]) -> dict:
+    """Several `matrix_json` results, for example one per machine, as one."""
+    merged: dict = {}
+    for part in parts:
+        for name, data in part.items():
+            merged.setdefault(name, {"runs": []})["runs"] += data["runs"]
+    return merged
+
+
+def matrix_markdown(data: dict, models: list[str]) -> str:
+    results = {name: found["runs"] for name, found in data.items()}
+    rows = {name: row(runs) for name, runs in results.items()}
 
     def number(value: float | None, fmt: str) -> str:
         return "–" if value is None else format(value, fmt)
@@ -67,17 +71,15 @@ def matrix_markdown(results: dict[str, list[Outcome]], models: list[str]) -> str
         "# Models side by side",
         "",
         "| | Solved | 95% interval | Regressions | Cost ($) | Cost per solved ($) | "
-        "Spent on dropped attempts ($) | Median time (s) | Time per solved (s) | Escalations | "
-        "File recall |",
-        "| --- |" + " ---: |" * 10,
+        "Spent on dropped attempts ($) | Median time (s) | Time per solved (s) | Escalations |",
+        "| --- |" + " ---: |" * 9,
     ]
     for name, r in rows.items():
         lines.append(
             f"| {name} | {r['passed']}/{r['checked']} | {r['low']:.0%}–{r['high']:.0%} | "
             f"{r['regressions']} | {r['cost']:.4f} | {number(r['cost_per_solved'], '.4f')} | "
             f"{r['wasted']:.4f} | {r['median_seconds']:.1f} | "
-            f"{number(r['seconds_per_solved'], '.1f')} | {r['escalated']} | "
-            f"{number(r['recall'], '.0%')} |"
+            f"{number(r['seconds_per_solved'], '.1f')} | {r['escalated']} |"
         )
     if LADDER in rows:
         lines += [
@@ -90,11 +92,12 @@ def matrix_markdown(results: dict[str, list[Outcome]], models: list[str]) -> str
               "says more about luck than about the model.", "",
               "| Task | " + " | ".join(results) + " |",
               "| --- |" + " :---: |" * len(results)]  # fmt: skip
-    tasks = list(dict.fromkeys(o.task.name for found in results.values() for o in found))
+    tasks = list(dict.fromkeys(r["task"] for runs in results.values() for r in runs))
     for task in tasks:
         cells = []
-        for found in results.values():
-            mine = [o for o in found if o.task.name == task and o.passed is not None]
-            cells.append(f"{sum(bool(o.passed) for o in mine)}/{len(mine)}" if mine else "–")
+        for runs in results.values():
+            mine = [r for r in runs if r["task"] == task and r["passed"] is not None]
+            cells.append(f"{sum(r['passed'] for r in mine)}/{len(mine)}" if mine else "–")
         lines.append(f"| {task} | " + " | ".join(cells) + " |")
-    return "\n".join(lines) + "\n"
+    every = [r for runs in results.values() for r in runs]
+    return "\n".join(lines) + "\n" + selection_markdown(selection_from_runs(every))

@@ -141,16 +141,17 @@ def size_findings(path: str, name: str, score: int, length: int, line: int) -> l
 
 
 def tree_findings(path: str, source: str) -> list[Finding]:
-    """Function size, and for JavaScript/TypeScript security, in a Tree-sitter language
+    """Function size and security, in a Tree-sitter language
     (JavaScript, TypeScript, Go, Java). Nothing when its grammar is not installed."""
     from .callgraph import definitions, enclosing, function_sizes
     from .js_security import security_hits
+    from .lang_security import security_hits as shared_hits
 
     found = []
     for definition, score in function_sizes(path, source):
         length = definition.end - definition.start + 1
         found += size_findings(path, definition.name, score, length, definition.start)
-    hits = security_hits(path, source)
+    hits = sorted(security_hits(path, source) + shared_hits(path, source), key=lambda h: h.line)
     defs = definitions(path, source) if hits else []
     for hit in hits:
         found.append(
@@ -336,6 +337,13 @@ def graph_findings(
     return found
 
 
+def is_minified(path: str, source: str) -> bool:
+    """A bundled or minified script: someone else's code in a form nobody edits."""
+    if not path.endswith((".js", ".mjs", ".cjs")):
+        return False
+    return ".min." in path or len(source) > 5000 and len(source) / (source.count("\n") + 1) > 400
+
+
 def analyze(settings: Settings, graph: Graph) -> list[Finding]:
     """Every finding in the project, in file order."""
     from .repo_map import outline
@@ -346,6 +354,8 @@ def analyze(settings: Settings, graph: Graph) -> list[Finding]:
         try:
             source = read_source(settings.root / path, strict=False)
         except OSError:
+            continue
+        if is_minified(path, source):
             continue
         if outline(path, source):
             behaviour.add(path)

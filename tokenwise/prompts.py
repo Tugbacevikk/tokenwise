@@ -23,8 +23,9 @@ Rules:
 - Never rewrite a whole file. Change only the lines that must change.
 - Reply ONLY with edit blocks. No explanations before or after them.
 
-Edit block format, one per change. Its first line is the file's path exactly as shown above:
-src/shop/cart.py
+Edit block format, one per change. <path> stands for the file's path exactly as shown with the \
+request; the edit goes to that file:
+<path>
 <<<<<<< SEARCH
 existing lines copied exactly, just enough to be unique in the file
 =======
@@ -34,8 +35,16 @@ the new lines
 To create a new file, leave the SEARCH part empty.
 Some large files are shown only in part: a line starting with ⋯ marks omitted lines. Never put
 a ⋯ line in SEARCH, and only edit lines you can see.
-If you must see another project file, or the whole of a partly shown file, reply with only:
-NEED_FILES: path/one.py, path/two.py"""
+If you must see another project file, or the whole of a partly shown file, reply with only
+NEED_FILES: and the paths, separated by commas. Never ask for a file that is already shown in \
+full."""
+
+# Closes every edit request. Small models follow what they read last, and copied the path of an
+# example in the instructions into their answer; here the path is the real one.
+EDIT_REMINDER = """Now write the edit. Start your reply like this, and copy the lines to change \
+from the file above:
+{path}
+<<<<<<< SEARCH"""
 
 
 # The usual way people use a model for code, kept as the benchmark's point of comparison:

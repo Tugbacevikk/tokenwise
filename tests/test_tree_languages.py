@@ -302,3 +302,130 @@ def test_languages_without_a_grammar_are_skipped_quietly(monkeypatch):
     monkeypatch.setattr(syntax, "parse", lambda path, source: None)
     assert code_findings("a.go", GO_SERVICE) == []
     assert function_sizes("A.java", JAVA_ORDER) == []
+
+
+# ---------------------------------------------------------------- Go, Java, SQL and TLS
+
+RISKY_GO = """package api
+
+const table = "orders"
+const LIMIT = " LIMIT 5"
+
+func handle(ctx context.Context, id string, n int) {
+	db.Query("SELECT * FROM t WHERE id = " + id)
+	db.QueryContext(ctx, fmt.Sprintf("SELECT * FROM t WHERE id = '%s'", id))
+	q := "DELETE FROM t WHERE id = " + id
+	db.Exec(q)
+	exec.CommandContext(ctx, "sh", "-c", "ls "+id)
+	_ = template.HTML(id)
+	_ = &tls.Config{InsecureSkipVerify: true}
+	db.Query("SELECT * FROM t WHERE id = $1", id)
+	db.Query("SELECT * FROM t" + LIMIT)
+	db.Exec(fmt.Sprintf("DELETE FROM t WHERE n = %d", n))
+	exec.Command("ls", id)
+	exec.Command("sh", "-c", "ls -la")
+	_ = template.HTML("<b>fixed</b>")
+	log.Print("select a file from " + id)
+	_ = &tls.Config{InsecureSkipVerify: false}
+}
+"""
+
+RISKY_JAVA = """class Repo {
+  void find(Connection c, String id, InputStream in) throws Exception {
+    String q = "SELECT * FROM t WHERE id = '" + id + "'";
+    c.createStatement().executeQuery(q);
+    c.prepareStatement(String.format("UPDATE t SET a = %s", id));
+    Runtime.getRuntime().exec("ping " + id);
+    new ProcessBuilder("bash", "-c", id).start();
+    new ObjectInputStream(in).readObject();
+    c.prepareStatement("SELECT * FROM t WHERE id = ?");
+    c.prepareStatement("SELECT * FROM t " + "WHERE id = ?");
+    Runtime.getRuntime().exec(new String[] {"ping", id});
+    new ProcessBuilder("ping", id).start();
+    pool.execute(task);
+  }
+  void other(Statement s, String q) { s.executeQuery(q); }
+}
+"""
+
+RISKY_TS = """class Repo {
+  find = async (id: string) => {
+    db.query(`SELECT * FROM t WHERE id = '${id}'`);
+    db.query("SELECT * FROM t WHERE id = " + id);
+    https.request({ rejectUnauthorized: false });
+    db.query("SELECT * FROM t WHERE id = $1", [id]);
+    db.query(`SELECT * FROM t WHERE a = 1`);
+    map.get(`select-${id}`);
+    db.query(sql`SELECT * FROM t WHERE id = ${id}`);
+  };
+}
+"""
+
+
+def _security(path, source):
+    return [(f.line, f.rule) for f in code_findings(path, source) if f.category == "security"]
+
+
+@needs_go
+def test_go_security_rules_and_their_safe_counterparts():
+    assert _security("api/handler.go", RISKY_GO) == [
+        (7, "sql-injection"),
+        (8, "sql-injection"),
+        (10, "sql-injection"),
+        (11, "shell-command"),
+        (12, "unsafe-html"),
+        (13, "tls-disabled"),
+    ]
+
+
+@needs_java
+def test_java_security_rules_and_their_safe_counterparts():
+    assert _security("Repo.java", RISKY_JAVA) == [
+        (4, "sql-injection"),
+        (5, "sql-injection"),
+        (6, "shell-command"),
+        (7, "shell-command"),
+        (8, "unsafe-deserialize"),
+    ]
+
+
+@needs_js
+def test_ts_sql_and_tls_rules_and_tagged_templates():
+    assert _security("repo.ts", RISKY_TS) == [
+        (3, "sql-injection"),
+        (4, "sql-injection"),
+        (5, "tls-disabled"),
+    ]
+
+
+@needs_js
+def test_a_function_in_a_class_field_is_a_method():
+    (found,) = function_sizes("repo.ts", RISKY_TS)
+    assert found[0].name == "Repo.find"
+
+
+@needs_js
+def test_tsconfig_path_aliases_are_followed(tmp_path):
+    files = {
+        "web/tsconfig.json": '{\n  // comment\n  "compilerOptions": {"baseUrl": ".", '
+        '"paths": {"@/*": ["./src/*"], "~api": ["src/api/index.ts"],}},\n}\n',
+        "web/src/lib/http.ts": "export const get = 1;\n",
+        "web/src/api/index.ts": "export const api = 1;\n",
+        "web/src/page.ts": "import { get } from '@/lib/http';\nimport { api } from '~api';\n"
+        "import x from '@/missing';\n",
+        "other/a.ts": "import { get } from '@/lib/http';\n",  # outside that tsconfig
+    }
+    for path, text in files.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text, "utf-8")
+    graph = build_graph(Settings(root=tmp_path))
+    assert graph.deps["web/src/page.ts"] == {"web/src/lib/http.ts", "web/src/api/index.ts"}
+    assert not graph.deps.get("other/a.ts")
+
+
+def test_minified_scripts_are_not_reported(tmp_path):
+    bundle = "function f(a){" + "if(a){a.innerHTML=a}" * 500 + "}"
+    (tmp_path / "lib.js").write_text(bundle, "utf-8")
+    (tmp_path / "x.min.js").write_text("function g(a){a.innerHTML=a}", "utf-8")
+    settings = Settings(root=tmp_path)
+    assert not [f for f in analyze(settings, build_graph(settings)) if f.category == "security"]
