@@ -10,8 +10,8 @@ import re
 from dataclasses import dataclass, field
 
 from .config import Settings
-from .graph import Graph
-from .python_sql import sql_hits
+from .graph import Graph, is_entry
+from .python_sql import sql_hits, sql_runners
 from .repo_map import is_support_file, is_test_file
 from .syntax import language_for
 from .textio import read_source
@@ -39,6 +39,7 @@ _SECRETS = (
     ),
 )
 _PLACEHOLDER = re.compile(r"(?i)(example|changeme|dummy|placeholder|your[_-]|xxx|<|\*\*\*|\$\{)")
+Runners = dict[str, set[int]]  # functions that run a parameter as SQL: name -> positions
 
 
 @dataclass
@@ -141,7 +142,7 @@ def size_findings(path: str, name: str, score: int, length: int, line: int) -> l
     return found
 
 
-def tree_findings(path: str, source: str) -> list[Finding]:
+def tree_findings(path: str, source: str, runners: Runners | None = None) -> list[Finding]:
     """Function size and security, in a Tree-sitter language
     (JavaScript, TypeScript, Go, Java). Nothing when its grammar is not installed."""
     from .callgraph import definitions, enclosing, function_sizes
@@ -152,7 +153,9 @@ def tree_findings(path: str, source: str) -> list[Finding]:
     for definition, score in function_sizes(path, source):
         length = definition.end - definition.start + 1
         found += size_findings(path, definition.name, score, length, definition.start)
-    hits = sorted(security_hits(path, source) + shared_hits(path, source), key=lambda h: h.line)
+    hits = sorted(
+        security_hits(path, source) + shared_hits(path, source, runners), key=lambda h: h.line
+    )
     defs = definitions(path, source) if hits else []
     for hit in hits:
         found.append(
@@ -170,15 +173,53 @@ def tree_findings(path: str, source: str) -> list[Finding]:
     return found
 
 
+_MAY_RUN_SQL = re.compile(
+    r"\b(?:execute\w*|raw|read_sql\w*|exec_driver_sql|text|fetch\w*|mogrify)\("
+)
+
+
 js_findings = tree_findings  # the name from when only JavaScript was parsed
 
 
-def code_findings(path: str, source: str) -> list[Finding]:
-    """Function-level findings for a source file in a language we can parse."""
+def imported_runners(settings: Settings, graph: Graph) -> dict[str, Runners]:
+    """For each file, the functions of the files it imports that run a text they are given as
+    SQL. A package entry (`__init__.py`, `index.js`) passes on what it imports itself."""
+    from .lang_security import sql_runners as shared_runners
+
+    own: dict[str, Runners] = {}
+    for path in graph.files:
+        if is_test_file(path):
+            continue
+        try:
+            source = read_source(settings.root / path, strict=False)
+            if path.endswith(".py"):
+                found = sql_runners(ast.parse(source)) if _MAY_RUN_SQL.search(source) else {}
+            else:
+                found = {} if is_minified(path, source) else shared_runners(path, source)
+        except (OSError, SyntaxError, ValueError):
+            continue
+        if found:
+            own[path] = found
+    result: dict[str, Runners] = {}
+    for path in graph.files if own else ():
+        used = set(graph.deps.get(path, ()))
+        used |= {d for entry in used if is_entry(entry) for d in graph.deps.get(entry, ())}
+        merged: Runners = {}
+        for other in used & own.keys() - {path}:
+            for name, positions in own[other].items():
+                merged[name] = merged.get(name, set()) | positions
+        if merged:
+            result[path] = merged
+    return result
+
+
+def code_findings(path: str, source: str, runners: Runners | None = None) -> list[Finding]:
+    """Function-level findings for a source file in a language we can parse. `runners`: this
+    file's part of `imported_runners`."""
     if path.endswith(".py"):
-        found = python_findings(path, source)
+        found = python_findings(path, source, runners)
     elif language_for(path) is not None:
-        found = tree_findings(path, source)
+        found = tree_findings(path, source, runners)
     else:
         return []
     if is_test_file(path):  # a test's own queries never see a user's text
@@ -186,7 +227,7 @@ def code_findings(path: str, source: str) -> list[Finding]:
     return found
 
 
-def python_findings(path: str, source: str) -> list[Finding]:
+def python_findings(path: str, source: str, runners: Runners | None = None) -> list[Finding]:
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError) as exc:
@@ -236,7 +277,7 @@ def python_findings(path: str, source: str) -> list[Finding]:
                     f"{call}@{_enclosing(tree, node.lineno)}",
                 )
             )
-    for line, call, passed_on in sql_hits(tree, source.splitlines()):
+    for line, call, passed_on in sql_hits(tree, source.splitlines(), runners):
         title = f"{call}() SQL'e değer yapıştırıyor"
         detail = "Değer kullanıcıdan geliyorsa SQL enjeksiyonuna açık; parametreli sorgu kullanın."
         if passed_on:
@@ -363,6 +404,7 @@ def analyze(settings: Settings, graph: Graph) -> list[Finding]:
 
     found: list[Finding] = []
     behaviour: set[str] = set()
+    runners = imported_runners(settings, graph)
     for path in graph.files:
         try:
             source = read_source(settings.root / path, strict=False)
@@ -375,7 +417,7 @@ def analyze(settings: Settings, graph: Graph) -> list[Finding]:
         support = is_support_file(path)
         if not is_test_file(path):
             # documentation snippets and scripts: their security still matters, their style less
-            found.extend(f for f in code_findings(path, source)
+            found.extend(f for f in code_findings(path, source, runners.get(path))
                          if not support or f.category == "security")  # fmt: skip
         found.extend(
             f

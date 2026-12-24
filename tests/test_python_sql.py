@@ -62,3 +62,42 @@ def test_the_rule_is_part_of_the_scan_but_not_for_tests():
     source = "def f(db, x):\n    db.execute(f'DELETE FROM t WHERE a = {x}')\n"
     assert [f.rule for f in code_findings("app/db.py", source)] == ["sql-injection"]
     assert code_findings("tests/test_db.py", source) == []
+
+
+def test_sql_built_in_one_file_and_run_in_another(tmp_path):
+    from tokenwise.analyzers import analyze
+    from tokenwise.config import Settings
+    from tokenwise.graph import build_graph
+    from tokenwise.repo_map import list_source_files
+    from tokenwise.syntax import language_for, parse
+
+    files = {
+        "app/db.py": "def run(conn, sql, args=()):\n    return conn.execute(sql, args)\n",
+        "app/__init__.py": "from .db import run\n",
+        "app/users.py": (
+            "from app import run\n\n\ndef find(conn, name):\n"
+            "    return run(conn, f\"SELECT * FROM users WHERE name = '{name}'\")\n"
+        ),
+        "app/safe.py": (
+            "from .db import run\n\n\ndef find(conn, name):\n"
+            '    return run(conn, "SELECT * FROM users WHERE name = ?", (name,))\n'
+        ),
+        # the same name, but not the function above: this file does not import it
+        "app/other.py": "def find(tool, name):\n    return tool.run(1, f'SELECT x FROM {name}')\n",
+        "web/db.js": "export function run(sql) {\n  return pool.query(sql);\n}\n",
+        "web/users.js": (
+            "import { run } from './db.js';\nexport function find(name) {\n"
+            "  return run(`SELECT * FROM users WHERE name = '${name}'`);\n}\n"
+        ),
+    }
+    for path, text in files.items():
+        (tmp_path / path).parent.mkdir(exist_ok=True)
+        (tmp_path / path).write_text(text, "utf-8")
+    settings = Settings(root=tmp_path)
+    graph = build_graph(settings)
+    assert set(list_source_files(settings)) == set(files)
+    found = [(f.file, f.line) for f in analyze(settings, graph) if f.rule == "sql-injection"]
+    expected = [("app/users.py", 5)]
+    if language_for("a.js") and parse("a.js", "1"):  # Tree-sitter is an extra
+        expected.append(("web/users.js", 3))
+    assert found == expected

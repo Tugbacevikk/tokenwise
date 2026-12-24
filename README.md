@@ -11,8 +11,8 @@ only the lines that change. You see the diff and what it cost before anything is
 It works with Claude, with free local models through [Ollama](https://ollama.com), with
 [OpenRouter](https://openrouter.ai) and with any OpenAI-compatible server.
 
-> The web page speaks English and Turkish. The scan and risk reports of the command line are in
-> Turkish for now. Write your requests in any language your model understands.
+> The web page and the reports of the command line speak English and Turkish. Reports follow the
+> computer's language; `language = "en"` or `"tr"` in `tokenwise.toml` fixes it. Write your requests in any language your model understands.
 
 ## Install
 
@@ -83,8 +83,8 @@ Set `budget_usd_week` or `max_usd_per_request` in `tokenwise.toml` to put a ceil
 | Unsafe deserialization | ✓ | – | – | ✓ |
 | Import cycles | ✓ | ✓ | – | – |
 
-The security rules look inside one function at a time; SQL is also followed into a function of
-the same file. They point at places worth reading;
+The security rules look inside one function at a time; SQL is also followed one step, into a
+function of the same file or of a file it imports. They point at places worth reading;
 they do not replace a security review. The risk score is a hint built from the project's own
 structure and history: on 10 open source projects its mean AUC was 0.68, where 0.5 is a coin
 toss.

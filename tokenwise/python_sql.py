@@ -1,11 +1,12 @@
 """SQL put together from values in Python: f-strings, `+`, `%` and `.format()`.
 
 The same idea as lang_security.py for the other languages. A value in a local variable is
-followed inside its function, and a query handed to a function of the same file that runs it is
-reported where it is built. Not reported: constants (names in capitals), numbers made with
-int() or len(), names passed through something called quote/escape/identifier, and lists of
-placeholders (`", ".join("?" * n)`), which is how `IN (...)` is written safely, and queries
-already marked as reviewed for ruff or bandit (`noqa: S608`, `nosec`)."""
+followed inside its function, and a query handed to a function that runs it, in the same file
+or in one it imports, is reported where it is built. Not reported: constants (names in
+capitals), numbers made with int() or len(), names passed through something called
+quote/escape/identifier, lists of placeholders (`", ".join("?" * n)`), which is how `IN (...)`
+is written safely, and queries already marked as reviewed for ruff or bandit (`noqa: S608`,
+`nosec`)."""
 
 from __future__ import annotations
 
@@ -127,9 +128,16 @@ def _pasted(node: ast.expr, scope: _Scope, depth: int = 0) -> bool:
     return False
 
 
-def sql_hits(tree: ast.Module, lines: list[str]) -> list[tuple[int, str, bool]]:
-    """(line, name of the called function, True when that function of this file runs it)."""
-    scopes = [_Scope(tree), *(_Scope(n) for n in ast.walk(tree) if isinstance(n, Function))]
+def _scopes(tree: ast.Module) -> list[_Scope]:
+    return [_Scope(tree), *(_Scope(n) for n in ast.walk(tree) if isinstance(n, Function))]
+
+
+def sql_runners(tree: ast.Module) -> dict[str, set[int]]:
+    """Functions that hand one of their parameters to the database as SQL: name -> positions."""
+    return _runners(_scopes(tree))
+
+
+def _runners(scopes: list[_Scope]) -> dict[str, set[int]]:
     runners: dict[str, set[int]] = {}
     for scope in scopes:
         for node in scope.nodes:
@@ -140,6 +148,16 @@ def sql_hits(tree: ast.Module, lines: list[str]) -> list[tuple[int, str, bool]]:
                     position = scope.parameters.index(query.id)
                     position -= scope.parameters[0] in ("self", "cls")
                     runners.setdefault(getattr(scope.node, "name", ""), set()).add(position)
+    return runners
+
+
+def sql_hits(
+    tree: ast.Module, lines: list[str], imported: dict[str, set[int]] | None = None
+) -> list[tuple[int, str, bool]]:
+    """(line, name of the called function, True when that function, of this file or in
+    `imported` from another, runs the text it is given)."""
+    scopes = _scopes(tree)
+    runners = {**(imported or {}), **_runners(scopes)}
     found: dict[tuple[int, str], bool] = {}
     for scope in scopes:
         for node in scope.nodes:

@@ -336,7 +336,7 @@ def test_risk_outside_git_fails(tmp_path):
 # --- CLI and web ----------------------------------------------------------------------
 
 
-def test_cli_scan_findings_risk(repo):
+def test_cli_scan_findings_risk(repo, monkeypatch):
     (repo / "pkg" / "rules.py").write_text(COMPLEX)
     result = runner.invoke(cli.app, ["scan", "-r", str(repo), "--json"])
     assert result.exit_code == 0, result.output
@@ -349,8 +349,10 @@ def test_cli_scan_findings_risk(repo):
     assert risk.exit_code == 0 and json.loads(risk.output)["changed"] == ["pkg/rules.py"]
     fail = runner.invoke(cli.app, ["risk", "-r", str(repo), "-b", "main", "--fail-above", "1"])
     assert fail.exit_code == 1
-    md = runner.invoke(cli.app, ["findings", "-r", str(repo), "--report"])
-    assert "Haftalık sağlık raporu" in md.output
+    for language, title in (("tr", "Haftalık sağlık raporu"), ("en", "Weekly health report")):
+        monkeypatch.setenv("TOKENWISE_LANGUAGE", language)
+        md = runner.invoke(cli.app, ["findings", "-r", str(repo), "--report"])
+        assert title in md.output
 
 
 def test_cli_fix_applies_and_verifies(repo, monkeypatch, fake):

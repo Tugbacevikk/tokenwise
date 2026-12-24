@@ -15,6 +15,7 @@ from . import llm as llm_module
 from .cli import RootOption, _fail, app, console
 from .config import CONFIG_FILE, load_settings
 from .llm import ConfigError, LLMError
+from .phrases import Translate, translator
 from .repo_map import estimate_tokens, fit_map, list_source_files
 from .router import too_small
 
@@ -129,7 +130,7 @@ def findings(
 
     settings = load_settings(root)
     if report_md:
-        print(weekly_report(settings, days=days), end="")
+        print(weekly_report(settings, days=days, t=translator(settings.language)), end="")
         return
     if stats:
         with HealthStore(health_path(settings)) as store:
@@ -168,6 +169,7 @@ def findings(
     if not rows:
         console.print("No findings. Run: tokenwise scan")
         return
+    t = translator(settings.language)
     table = Table()
     for column in ("#", "Severity", "Category", "File", "Finding", "Priority"):
         table.add_column(column)
@@ -175,7 +177,7 @@ def findings(
         style = SEVERITY_STYLE[f["severity"]]
         where = f"{f['file']}:{f['line']}" if f["line"] else f["file"]
         table.add_row(str(f["id"]), f"[{style}]{f['severity']}[/]", f["category"], where,
-                      f["title"], str(f["priority"]))  # fmt: skip
+                      escape(t(f["title"])), str(f["priority"]))  # fmt: skip
     console.print(table)
     console.print("Fix one with: tokenwise fix <#>")
 
@@ -197,12 +199,14 @@ def fix(
         _fail(f"No finding #{finding_id}. Run: tokenwise scan")
     if finding["status"] != "open":
         _fail(f"Finding #{finding_id} is {finding['status']}.")
+    t = translator(settings.language)
     task = task_for(finding)
-    console.print(f"[bold]#{finding_id}[/] {finding['title']} → {task['request']}")
+    console.print(f"[bold]#{finding_id}[/] {escape(t(finding['title']))} → "
+                  f"{escape(t(task['request']))}")  # fmt: skip
     if task["intent"] == "plan":
         console.print("This needs several steps; plan it in the web page: tokenwise serve")
     try:
-        base.ask(request=task["request"], root=root, yes=yes, dry_run=False, model=model,
+        base.ask(request=t(task["request"]), root=root, yes=yes, dry_run=False, model=model,
             no_cache=False, as_json=False, check="", no_check=False, over_budget=False)  # fmt: skip
     except typer.Exit as exc:
         if exc.exit_code:
@@ -230,43 +234,45 @@ def risk(
     from .release import LABELS, GuardError, assess, to_markdown
 
     settings = load_settings(root)
+    t = translator(settings.language)
     try:
         report = assess(settings, base)
     except GuardError as exc:
-        _fail(str(exc), fmt == "json")
+        _fail(t(str(exc)), fmt == "json")
     if fmt == "json":
         print(json.dumps(report.to_dict(), ensure_ascii=False))
     elif fmt == "markdown":
-        print(to_markdown(report), end="")
+        print(to_markdown(report, t), end="")
     else:
         color = {"yüksek": "red", "orta": "yellow"}.get(report.level, "green")
         console.print(
-            f"[bold {color}]Risk {report.score}/100 ({report.level})[/] · base {report.base} · "
+            f"[bold {color}]Risk {report.score}/100 ({t(report.level)})[/] · base {report.base} · "
             f"{len(report.changed)} files · +{report.lines_added} -{report.lines_removed}"
         )
         table = Table()
         for column in ("Signal", "Points", "Confidence", "Evidence"):
             table.add_column(column)
         for s in report.signals:
-            table.add_row(LABELS[s.name], f"{s.points:g}", s.confidence, "\n".join(s.reasons))
+            table.add_row(t(LABELS[s.name]), f"{s.points:g}", t(s.confidence),
+                          "\n".join(escape(t(r)) for r in s.reasons))  # fmt: skip
         console.print(table)
-        _print_findings(report)
+        _print_findings(report, t)
         for item in report.checklist:
-            console.print(f"[ ] {item}")
+            console.print(f"\\[ ] {escape(t(item))}")
         for suggestion in report.suggestions:
-            console.print(f'[dim]Agent:[/] tokenwise ask "{suggestion["request"]}"')
+            console.print(f'[dim]Agent:[/] tokenwise ask "{escape(t(suggestion["request"]))}"')
     if fail_above and report.score > fail_above:
         raise typer.Exit(1)
 
 
-def _print_findings(report) -> None:
+def _print_findings(report, t: Translate) -> None:
     """RepoDoctor findings in the changed files: new and worse ones, else those already there."""
     from .release import finding_mark
 
     for f in (report.new_findings + report.worse_findings or report.findings)[:8]:
         where = f"{f['file']}:{f['line']}" if f["line"] else f["file"]
-        mark = f"[bold]{escape(finding_mark(f))}[/] " if finding_mark(f) else ""
-        console.print(f"RepoDoctor: {mark}{f['severity']} {escape(f['title'])} ({where})")
+        mark = f"[bold]{escape(t(finding_mark(f)))}[/] " if finding_mark(f) else ""
+        console.print(f"RepoDoctor: {mark}{f['severity']} {escape(t(f['title']))} ({where})")
 
 
 @app.command()
@@ -305,6 +311,7 @@ def calibrate(
         f"{len(result.samples)} commits scored · {result.positives} needed a fix within "
         f"{result.window} commits · {result.commits} commits read · {result.seconds}s"
     )
+    t = translator(settings.language)
     current = load_weights(settings) if not save else WEIGHTS
     table = Table()
     for column in ("Signal", "AUC", "Weight now", "Suggested"):
@@ -313,7 +320,7 @@ def calibrate(
         value = result.auc.get(name)
         suggested = result.suggested.get(name)
         table.add_row(
-            LABELS[name],
+            t(LABELS[name]),
             "-" if value is None else f"{value:.2f}",
             f"{current[name]:.2f}",
             "-" if suggested is None else f"{suggested:.2f}",
