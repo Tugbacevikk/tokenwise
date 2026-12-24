@@ -34,6 +34,7 @@ class Result:
     check: str = ""
     check_passed: bool | None = None
     check_output: str = ""
+    left_out: list[str] = field(default_factory=list)  # see Proposal
 
     @property
     def ok(self) -> bool:
@@ -81,6 +82,7 @@ class Result:
                 }
                 for c in self.changes
             ],
+            "left_out": self.left_out,
             "lines": {"added": added, "removed": removed},
             "check": {
                 "command": self.check,
@@ -175,6 +177,7 @@ def _run(request: str, settings: Settings, llm: LLM, model: str, files: list[str
     result.files = proposal.files_sent
     result.changes = proposal.changes
     result.model = proposal.model
+    result.left_out = proposal.left_out
     if proposal.error:
         result.error = proposal.error
     elif not proposal.changes:

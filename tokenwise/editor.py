@@ -19,6 +19,7 @@ from .guard import problems as guard_problems
 from .llm import LLM, ContextTooLongError, Reply
 from .lookup import resolve_path
 from .prompts import EDIT_REMINDER, EDITOR_SYSTEM, NEW_FILE_REMINDER
+from .repo_map import is_test_file
 from .selector import is_safe_path, normalize_path
 from .textio import NotTextError, Style, read_source, read_style, write_source
 
@@ -104,6 +105,7 @@ class Proposal:
     error: str | None = None
     check_passed: bool | None = None  # None = no check configured
     check_output: str = ""
+    left_out: list[str] = field(default_factory=list)  # tests or documents whose edit did not fit
 
 
 def clean_path(line: str | None) -> str | None:
@@ -382,6 +384,33 @@ def plan_changes(root: Path, edits: list[Edit]) -> list[Change]:
     return [Change(p, originals[p], working[p]) for p in working if working[p] != originals[p]]
 
 
+# files that go with a change but are not what was asked for
+_SIDE_FILES = (".md", ".rst")
+_ABOUT_SIDE_FILES = re.compile(r"(?i)test|\bdoc|readme|changelog|belge|döküman|doküman")
+
+
+def plan_code_first(root: Path, edits: list[Edit], request: str) -> tuple[list[Change], list[str]]:
+    """plan_changes, but an edit of a test or document that does not fit its file does not cost
+    the change of the code: that file is left out and named in the second value. Not when the
+    request is about tests or documents, and not when nothing else changes."""
+    try:
+        return plan_changes(root, edits), []
+    except EditError:
+        side = {e.path for e in edits if is_test_file(e.path) or e.path.endswith(_SIDE_FILES)}
+        if not side or _ABOUT_SIDE_FILES.search(request):
+            raise
+        left_out = []
+        for path in sorted(side):
+            try:
+                plan_changes(root, [e for e in edits if e.path == path])
+            except EditError:
+                left_out.append(path)
+        changes = plan_changes(root, [e for e in edits if e.path not in left_out])
+        if all(c.path in side for c in changes):
+            raise
+        return changes, left_out
+
+
 _DEFINES = re.compile(
     r"^[ \t]*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:def|function|func|class)\s+(\w+)", re.M
 )
@@ -442,6 +471,165 @@ def _still_missing(new: list[str], text: str) -> str:
     return f" The request needs {', '.join(names)}, which you have not written." if names else ""
 
 
+_ORIGINAL = "SEARCH must still match the ORIGINAL files above."
+
+
+class _TryAgain(Exception):
+    """The attempt gave nothing to offer. The text is the feedback for the next one."""
+
+
+class _Conversation:
+    """What `propose` knows between two calls: the files the models see, what came back so far
+    and what to tell the next attempt."""
+
+    def __init__(self, request: str, paths: list[str], settings: Settings, llm: LLM,
+                 all_files: list[str], verify, focus: dict[str, list[str]] | None):  # fmt: skip
+        self.request, self.settings, self.llm = request, settings, llm
+        self.all_files, self.verify = all_files, verify
+        self.paths = list(dict.fromkeys(paths))
+        self.focus = dict(focus or {})
+        self.replies: list[Reply] = []
+        self.feedback = ""
+        self.last_problem = ""
+        self.failed_check: Proposal | None = None
+        self.doubtful: Proposal | None = None  # applies, but seems to miss the request
+        self.before_growth: tuple[list[str], dict[str, list[str]]] | None = None
+        self.too_large: set[str] = set()  # asked for, but do not fit the model's context
+        self.new = new_names(request, settings.root, all_files)
+
+    def ask(self, model: str) -> Reply | None:
+        """One call; None when the files it had asked for turn out to be too large."""
+        prompt = build_prompt(self.request, self.paths, self.settings.root, self.all_files,
+                              self.feedback, self.focus, self.settings.focus_lines)  # fmt: skip
+        try:
+            reply = self.llm.complete(
+                model=model,
+                system=EDITOR_SYSTEM,
+                prompt=prompt,
+                max_tokens=self.settings.max_output_tokens,
+            )
+        except ContextTooLongError:
+            if self.before_growth is None:
+                raise
+            paths, focus = self.before_growth  # take back the files it asked for
+            self.too_large |= (set(self.paths) - set(paths)) | (set(focus) - set(self.focus))
+            self.paths, self.focus, self.before_growth = paths, focus, None
+            self.feedback = ("The file you asked for is too large to show in full. Make the change"
+                             " with what is shown above.")  # fmt: skip
+            return None
+        reply.role = "editor"
+        self.replies.append(reply)
+        return reply
+
+    def asked_files(self, reply: Reply) -> list[str]:
+        asked = [resolve_path(p, self.all_files) for p in parse_need_files(reply.text)]
+        return [p for p in asked if p not in self.too_large]
+
+    def add_files(self, reply: Reply) -> bool:
+        """Shows the files the model asked for from now on; False when there are none to add."""
+        asked = self.asked_files(reply)
+        needed = [p for p in asked if p in self.all_files and p not in self.paths]
+        whole = [p for p in asked if p in self.focus]  # it wants all of a file shown in part
+        if not needed and not whole:
+            return False
+        self.before_growth = list(self.paths), dict(self.focus)
+        self.paths = self.paths + needed
+        self.focus = {p: v for p, v in self.focus.items() if p not in whole}
+        self.feedback = ""
+        return True
+
+    def read_edits(self, reply: Reply) -> list[Edit]:
+        """The edits in a reply, also when it kept to the format only loosely."""
+        root, all_files = self.settings.root, self.all_files
+        shown_whole = [p for p in self.paths if p not in self.focus]
+        edits = parse_edits(reply.text, self.paths[0] if len(self.paths) == 1 else UNNAMED)
+        for edit in edits:  # e.g. "path/to/predict.py" copied from the instructions
+            if edit.path not in all_files:
+                edit.path = resolve_path(resolve_path(edit.path, self.paths), all_files)
+        edits = place_edits(edits, self.paths, root, all_files)
+        _whole_from_empty_search([e for e in edits if e.path in shown_whole], root)
+        if not edits:
+            whole = parse_whole_file(reply.text, shown_whole, root, all_files)
+            whole = whole or parse_open_block(reply.text, shown_whole, root, all_files)
+            edits = [whole] if whole else []
+        if not edits:
+            self.last_problem = "the reply had no edit blocks"
+            raise _TryAgain(_no_edits_feedback(self.asked_files(reply), self.paths, all_files))
+        if self.new and not (
+            ABOUT_REMOVING.search(self.request) or _ABOUT_REPLACING.search(self.request)
+        ):
+            keep_replaced_code(edits, self.new)
+        return edits
+
+    def plan(self, edits: list[Edit], reply: Reply) -> tuple[list[Change], list[str]]:
+        """The changes and the files left out of them. Raises _TryAgain when they do not
+        apply, break the code or change nothing."""
+        root = self.settings.root
+        try:
+            changes, left_out = plan_code_first(root, edits, self.request)
+        except EditError as exc:
+            self.last_problem = str(exc)
+            raise _TryAgain(
+                f"Your previous edit could not be applied: {exc}. "
+                "Copy the SEARCH lines exactly from the files above."
+                + _still_missing(self.new, reply.text)
+            ) from None
+        found = guard_problems(root, changes, self.all_files, self.request)
+        if found:
+            self.last_problem = "; ".join(found)
+            raise _TryAgain("Your previous change applied, but it breaks the code:\n- "
+                            + "\n- ".join(found)
+                            + f"\nWrite a corrected change. {_ORIGINAL}")  # fmt: skip
+        if not changes:
+            self.last_problem = NOTHING_CHANGED
+            raise _TryAgain("Your edit left the file as it was: the part after ======= must differ"
+                            " from the SEARCH part. Write the changed lines there."
+                            + _still_missing(self.new, reply.text))  # fmt: skip
+        return changes, left_out
+
+    def judge(self, proposal: Proposal) -> Proposal:
+        """The proposal, if it can be offered. Raises _TryAgain when its check fails or, with no
+        check to run, when it seems to miss the request."""
+        changes = proposal.changes
+        if self.verify is None:
+            unsure = doubts(self.request, self.settings.root, changes, self.all_files)
+            if not unsure:
+                return proposal
+            self.doubtful = proposal
+            raise _TryAgain("Your previous change applied, but it seems to miss the request: "
+                            + "; ".join(unsure) + ". Write a change that does what the request"
+                            f" asks. {_ORIGINAL}")  # fmt: skip
+        check = self.verify(changes)
+        proposal.check_output = check.output
+        if getattr(check, "skipped", False):  # could not run here: offer it unverified
+            return proposal
+        proposal.check_passed = check.passed
+        if check.passed:
+            return proposal
+        self.failed_check = proposal
+        raise _TryAgain("Your previous change applied cleanly but the project's check failed:\n"
+                        f"```\n{check.output}\n```\n"
+                        f"Write a corrected change. {_ORIGINAL}")  # fmt: skip
+
+    def attempt(self, reply: Reply) -> Proposal:
+        changes, left_out = self.plan(self.read_edits(reply), reply)
+        return self.judge(
+            Proposal(changes, self.replies, self.paths, model=reply.model, left_out=left_out)
+        )
+
+    def best_of_failures(self, models: list[str]) -> Proposal:
+        tried = " → ".join(dict.fromkeys(models))
+        if self.failed_check is not None:
+            self.failed_check.error = f"the check still fails after trying {tried}"
+            return self.failed_check
+        if self.doubtful is not None:  # nobody did better: let the user judge it
+            return self.doubtful
+        error = self.last_problem
+        if error != NOTHING_CHANGED:
+            error = f"no applicable edit from {tried}" + (f"; last problem: {error}" * bool(error))
+        return Proposal([], self.replies, self.paths, error=error)
+
+
 def propose(
     request: str,
     paths: list[str],
@@ -459,139 +647,28 @@ def propose(
     .output), a change that fails it counts as a failed attempt and its output is fed back.
     """
     models = models or list(settings.models)
-    paths = list(dict.fromkeys(paths))
-    focus = dict(focus or {})
-    replies: list[Reply] = []
-    feedback = ""
-    last_problem = ""
-    last: Proposal | None = None
-    doubtful: Proposal | None = None  # applies, but seems to miss the request
-    before_growth: tuple[list[str], dict[str, list[str]]] | None = None
-    too_large: set[str] = set()  # asked for, but do not fit the model's context
-    new = new_names(request, settings.root, all_files)
+    talk = _Conversation(request, paths, settings, llm, all_files, verify, focus)
     for model in models:
         attempts = 0
         while attempts < ATTEMPTS_PER_MODEL:
-            prompt = build_prompt(
-                request, paths, settings.root, all_files, feedback, focus, settings.focus_lines
-            )
             try:
-                reply = llm.complete(
-                    model=model,
-                    system=EDITOR_SYSTEM,
-                    prompt=prompt,
-                    max_tokens=settings.max_output_tokens,
-                )
+                reply = talk.ask(model)
             except RequestBudgetExceeded as exc:  # the ceiling ends escalation here
-                return _out_of_budget(last or doubtful, replies, paths, str(exc))
-            except ContextTooLongError:
-                if before_growth is None:
-                    raise
-                too_large |= (set(paths) - set(before_growth[0])) | (
-                    set(before_growth[1]) - set(focus)
-                )
-                paths, focus = before_growth  # take back the files it asked for
-                before_growth = None
-                attempts += 1
-                feedback = ("The file you asked for is too large to show in full. Make the change"
-                            " with what is shown above.")  # fmt: skip
-                continue
-            reply.role = "editor"
-            replies.append(reply)
-
-            asked = [resolve_path(p, all_files) for p in parse_need_files(reply.text)]
-            asked = [p for p in asked if p not in too_large]
-            needed = [p for p in asked if p in all_files and p not in paths]
-            unfocus = [p for p in asked if p in focus]
-            if needed or unfocus:
-                before_growth = list(paths), dict(focus)
-                paths = paths + needed
-                for p in unfocus:
-                    del focus[p]  # it wants the whole file
-                feedback = ""
+                best = talk.failed_check or talk.doubtful
+                return _out_of_budget(best, talk.replies, talk.paths, str(exc))
+            if reply is not None and talk.add_files(reply):
                 continue
             attempts += 1
-            edits = parse_edits(reply.text, paths[0] if len(paths) == 1 else UNNAMED)
-            for edit in edits:  # e.g. "path/to/predict.py" copied from the instructions
-                if edit.path not in all_files:
-                    edit.path = resolve_path(resolve_path(edit.path, paths), all_files)
-            edits = place_edits(edits, paths, settings.root, all_files)
-            _whole_from_empty_search(
-                [e for e in edits if e.path in paths and e.path not in focus], settings.root
-            )
-            if not edits:
-                whole = parse_whole_file(reply.text, [p for p in paths if p not in focus],
-                                         settings.root, all_files)  # fmt: skip
-                whole = whole or parse_open_block(
-                    reply.text, [p for p in paths if p not in focus], settings.root, all_files
-                )
-                edits = [whole] if whole else []
-            if not edits:
-                last_problem = "the reply had no edit blocks"
-                feedback = _no_edits_feedback(asked, paths, all_files)
+            if reply is None:
                 continue
-            if new and not (ABOUT_REMOVING.search(request) or _ABOUT_REPLACING.search(request)):
-                keep_replaced_code(edits, new)
             try:
-                changes = plan_changes(settings.root, edits)
-            except EditError as exc:
-                last_problem = str(exc)
-                feedback = (
-                    f"Your previous edit could not be applied: {exc}. "
-                    "Copy the SEARCH lines exactly from the files above."
-                ) + _still_missing(new, reply.text)
+                proposal = talk.attempt(reply)
+            except _TryAgain as again:
+                talk.feedback = str(again)
                 continue
-            found = guard_problems(settings.root, changes, all_files, request)
-            if found:
-                last_problem = "; ".join(found)
-                feedback = (
-                    "Your previous change applied, but it breaks the code:\n- "
-                    + "\n- ".join(found)
-                    + "\nWrite a corrected change. "
-                    "SEARCH must still match the ORIGINAL files above."
-                )
-                continue
-            if not changes:
-                last_problem = NOTHING_CHANGED
-                feedback = ("Your edit left the file as it was: the part after ======= must differ"
-                            " from the SEARCH part. Write the changed lines there."
-                            + _still_missing(new, reply.text))  # fmt: skip
-                continue
-            proposal = Proposal(changes, replies, paths, model=model)
-            unsure = doubts(request, settings.root, changes, all_files)
-            if unsure and verify is None:
-                doubtful = proposal
-                feedback = ("Your previous change applied, but it seems to miss the request: "
-                            + "; ".join(unsure) + ". Write a change that does what the request"
-                            " asks. SEARCH must still match the ORIGINAL files above.")  # fmt: skip
-                continue
-            if verify is None:
-                return proposal
-            check = verify(changes)
-            if getattr(check, "skipped", False):  # could not run here: offer it unverified
-                proposal.check_output = check.output
-                return proposal
-            proposal.check_passed, proposal.check_output = check.passed, check.output
-            if check.passed:
-                return proposal
-            last = proposal
-            feedback = (
-                "Your previous change applied cleanly but the project's check failed:\n"
-                f"```\n{check.output}\n```\n"
-                "Write a corrected change. SEARCH must still match the ORIGINAL files above."
-            )
-    tried = " → ".join(dict.fromkeys(models))
-    if last is not None:
-        last.replies = replies
-        last.error = f"the check still fails after trying {tried}"
-        return last
-    if doubtful is not None:  # nobody did better: let the user judge it
-        doubtful.replies = replies
-        return doubtful
-    if last_problem == NOTHING_CHANGED:
-        return Proposal([], replies, paths, error=NOTHING_CHANGED)
-    detail = f"; last problem: {last_problem}" if last_problem else ""
-    return Proposal([], replies, paths, error=f"no applicable edit from {tried}{detail}")
+            proposal.model = model
+            return proposal
+    return talk.best_of_failures(models)
 
 
 def _no_edits_feedback(asked: list[str], paths: list[str], all_files: list[str]) -> str:

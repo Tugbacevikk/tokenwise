@@ -467,5 +467,6 @@
  "işi aldı ama bitiremedi: docker compose logs worker": "took the job but did not finish it: docker compose logs worker",
  "{} açılmadı: {}. Tünel ya da proxy çalışıyor mu, TOKENWISE_PUBLIC_URL güncel mi?": "{} did not open: {}. Is the tunnel or proxy running, and is TOKENWISE_PUBLIC_URL up to date?",
  "{} açılmadı: {}": "{} did not open: {}",
- "GitHub'dan okunamadı: {}": "could not be read from GitHub: {}"
+ "GitHub'dan okunamadı: {}": "could not be read from GitHub: {}",
+ "Şu dosyalardaki değişiklik uymadığı için dışarıda bırakıldı: {}": "Left out because the edit did not fit these files: {}"
 }

@@ -666,6 +666,7 @@ function resultView(res) {
     say(...state);
     if (res.check.output) box.appendChild(add(el("details"), el("summary", "muted", "Test çıktısı"), raw("pre", "", res.check.output)));
   }
+  if (res.left_out && res.left_out.length) say("warn", `Şu dosyalardaki değişiklik uymadığı için dışarıda bırakıldı: ${res.left_out.join(", ")}`);
   for (const c of res.changes) {
     box.appendChild(raw("div", "file", `${c.path}  +${c.added} −${c.removed}`));
     box.appendChild(diffView(c.diff));
