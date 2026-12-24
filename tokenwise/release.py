@@ -11,11 +11,12 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from .analyzers import SEVERITIES, analyze, code_findings, text_findings
+from .analyzers import SEVERITIES, analyze, code_findings, imported_runners, text_findings
 from .callgraph import FunctionImpact, describe, function_impact
 from .config import Settings
 from .graph import Graph, build_graph
 from .history import Commit, History, git, load_history
+from .phrases import Translate
 from .repo_map import is_test_file, list_source_files
 from .textio import read_source
 
@@ -207,9 +208,11 @@ def assess(settings: Settings, base: str = "") -> RiskReport:
 MEASURES = {"complexity": "karmaşıklık", "lines": "satır", "count": "not", "fan_in": "bağımlı"}
 
 
-def _file_findings(path: str, source: str) -> dict:
-    """The findings decided by the file alone (not by the rest of the project)."""
-    return {f.fingerprint: f for f in code_findings(path, source) + text_findings(path, source)}
+def _file_findings(path: str, source: str, runners: dict | None) -> dict:
+    """The findings decided by the file's own text (`runners`: the functions it imports that
+    run SQL, as they are now), not by the rest of the project."""
+    found = code_findings(path, source, runners) + text_findings(path, source)
+    return {f.fingerprint: f for f in found}
 
 
 def changed_findings(settings: Settings, graph: Graph, base: str, changed: list[str]) -> list[dict]:
@@ -221,10 +224,13 @@ def changed_findings(settings: Settings, graph: Graph, base: str, changed: list[
     head = [f for f in analyze(settings, graph) if f.file in wanted] if wanted else []
     before: dict[str, dict | None] = {}  # path -> its findings at the base; None: new file
     now: dict[str, dict] = {}
+    runners = imported_runners(settings, graph) if head else {}
     for path in {f.file for f in head}:
         old = git(settings.root, "show", f"{base}:{path}")
-        before[path] = None if old is None else _file_findings(path, old)
-        now[path] = _file_findings(path, read_source(settings.root / path, strict=False))
+        before[path] = None if old is None else _file_findings(path, old, runners.get(path))
+        now[path] = _file_findings(
+            path, read_source(settings.root / path, strict=False), runners.get(path)
+        )
     order = {s: i for i, s in enumerate(SEVERITIES)}
     rows = [_finding_row(f, before[f.file], now[f.file]) for f in head]
     return sorted(rows, key=lambda r: (not r["new"], not r["worse"], order[r["severity"]],
@@ -468,36 +474,42 @@ def _few(items: list[str], n: int = 4) -> str:
     return shown + (f" ve {len(items) - n} tane daha" if len(items) > n else "")
 
 
-def to_markdown(report: RiskReport) -> str:
+def to_markdown(report: RiskReport, t: Translate = str) -> str:
+    """`t` gives a text in the reader's language (phrases.translator)."""
     lines = [
-        "## ReleaseGuard risk raporu",
+        t("## ReleaseGuard risk raporu"),
         "",
-        f"**Risk: {report.score}/100 ({report.level})** · temel `{report.base}` · "
-        f"{len(report.changed)} kaynak dosya · +{report.lines_added} −{report.lines_removed}"
-        f" · {report.commits} commit",
+        f"**Risk: {report.score}/100 ({t(report.level)})** · {t('temel')} `{report.base}` · "
+        + t(f"{len(report.changed)} kaynak dosya")
+        + f" · +{report.lines_added} −{report.lines_removed} · {report.commits} commit",
         "",
     ]
     if not report.changed:
-        lines.append("Temel dala göre değişen kaynak dosya yok.")
+        lines.append(t("Temel dala göre değişen kaynak dosya yok."))
         return "\n".join(lines) + "\n"
-    lines += ["| Sinyal | Puan | Ağırlık | Güven | Kanıt |", "| --- | ---: | ---: | --- | --- |"]
+    lines += [t("| Sinyal | Puan | Ağırlık | Güven | Kanıt |")]
+    lines += ["| --- | ---: | ---: | --- | --- |"]
     for s in report.signals:
-        evidence = "<br>".join(r.replace("|", "\\|") for r in s.reasons)
-        weight = f"%{round(s.weight * 100)}"
+        evidence = "<br>".join(t(r).replace("|", "\\|") for r in s.reasons)
+        weight = t(f"%{round(s.weight * 100)}")
         lines.append(
-            f"| {LABELS[s.name]} | {s.points:g} | {weight} | {s.confidence} | {evidence} |"
+            f"| {t(LABELS[s.name])} | {s.points:g} | {weight} | {t(s.confidence)} | {evidence} |"
         )
     if report.checklist:
-        lines += ["", "### Yayın öncesi kontrol listesi", ""]
-        lines += [f"- [ ] {item}" for item in report.checklist]
-    lines += _findings_markdown(report)
+        lines += ["", t("### Yayın öncesi kontrol listesi"), ""]
+        lines += [f"- [ ] {t(item)}" for item in report.checklist]
+    lines += _findings_markdown(report, t)
     if report.suggestions:
-        lines += ["", "### Agent'ın üstlenebileceği işler", ""]
-        lines += [f'- {s["title"]}: `tokenwise ask "{s["request"]}"`' for s in report.suggestions]
+        lines += ["", t("### Agent'ın üstlenebileceği işler"), ""]
+        lines += [
+            f'- {t(s["title"])}: `tokenwise ask "{t(s["request"])}"`' for s in report.suggestions
+        ]
     lines += [
         "",
-        "_Skor, kanıtları özetleyen bir öneridir; merge kararını vermez. "
-        "Ağırlıklar deneysel başlangıç değerleridir._",
+        t(
+            "_Skor, kanıtları özetleyen bir öneridir; merge kararını vermez. "
+            "Ağırlıklar deneysel başlangıç değerleridir._"
+        ),
     ]
     return "\n".join(lines) + "\n"
 
@@ -509,25 +521,25 @@ def finding_mark(f: dict) -> str:
     return f"kötüleşti: {f['worse']}" if f.get("worse") else ""
 
 
-def _counts(report: RiskReport) -> str:
+def _counts(report: RiskReport, t: Translate) -> str:
     new, worse = report.new_findings, report.worse_findings
     counts = [f"{len(new)} yeni" if new else "Yeni bulgu yok"]
     counts += [f"{len(worse)} kötüleşti"] if worse else []
     counts.append(f"{len(report.findings) - len(new) - len(worse)} önceden vardı")
-    return " · ".join(counts)
+    return " · ".join(map(t, counts))
 
 
-def _findings_markdown(report: RiskReport) -> list[str]:
+def _findings_markdown(report: RiskReport, t: Translate) -> list[str]:
     if not report.findings:
         return []
     new, worse = report.new_findings, report.worse_findings
-    lines = ["", "### RepoDoctor: değişen dosyalardaki bulgular", "", _counts(report), ""]
+    lines = ["", t("### RepoDoctor: değişen dosyalardaki bulgular"), "", _counts(report, t), ""]
     pool = new + worse or report.findings
     shown = pool[: 8 if new or worse else 5]
     for f in shown:
         where = f"{f['file']}:{f['line']}" if f["line"] else f["file"]
-        mark = f"**{finding_mark(f)}** · " if finding_mark(f) else ""
-        lines.append(f"- {mark}`{f['severity']}` {f['title']} (`{where}`)")
+        mark = f"**{t(finding_mark(f))}** · " if finding_mark(f) else ""
+        lines.append(f"- {mark}`{f['severity']}` {t(f['title'])} (`{where}`)")
     if len(pool) > len(shown):
-        lines.append(f"- … ve {len(pool) - len(shown)} tane daha")
+        lines.append(t(f"- … ve {len(pool) - len(shown)} tane daha"))
     return lines

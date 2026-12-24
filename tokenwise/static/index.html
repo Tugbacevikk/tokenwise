@@ -329,13 +329,22 @@ function usePhrases(book) {
     .map((key) => [new RegExp("^" + key.split("{}").map(escaped).join("([^]*?)") + "$"), book[key]]);
 }
 
+function closed(value) {  // every ")" has its "(" before it: else the slot swallowed the next item
+  let depth = 0;
+  for (const char of value) {
+    depth += (char === "(") - (char === ")");
+    if (depth < 0) return false;
+  }
+  return depth === 0;
+}
+
 function tr(text) {
   text = String(text);
   if (lang === "tr" || !text.trim()) return text;
   if (Object.hasOwn(phrases, text)) return phrases[text];
   for (const [pattern, english] of patterns) {
     const found = pattern.exec(text);
-    if (!found) continue;
+    if (!found || !found.slice(1).every(closed)) continue;
     let n = 0;
     return english.replace(/\{(\d*)\}/g, (_, i) => tr(found[i === "" ? ++n : Number(i) + 1] ?? ""));
   }

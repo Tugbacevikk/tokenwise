@@ -241,14 +241,28 @@ def difficulty(
     return route(request, Settings(root=root, router="simple"), paths, focus).level
 
 
+_SIZE = re.compile(r"[:\-](\d+(?:\.\d+)?)b(?![a-z])", re.I)
+TOO_SMALL = 3  # billion parameters
+
+
+def too_small(model: str) -> bool:
+    """A local model too small to edit code, by the size in its name (`:1.5b`). In the
+    benchmark qwen2.5-coder:1.5b solved 3 of 90 runs, and its answers often applied anyway,
+    which kept a better model from being asked."""
+    size = _SIZE.search(model)
+    return size is not None and float(size.group(1)) < TOO_SMALL
+
+
 def ladder(models: tuple[str, ...], level: int) -> list[str]:
     """Models to try in order, starting at the rung for `level` and climbing to the strongest.
 
     A ladder shorter than three rungs is stretched: with one model every level uses it,
-    with two the easy level starts at the first and the others at the second.
+    with two the easy level starts at the first and the others at the second. Models too small
+    to edit are left out (they still pick files), unless there is nothing else.
     """
     if not models:
         raise ValueError("models must not be empty")
+    models = tuple(m for m in models if not too_small(m)) or tuple(models)
     rung = min(level, len(models) - 1)
     if len(models) == 2 and level >= MEDIUM:
         rung = 1

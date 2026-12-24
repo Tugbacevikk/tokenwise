@@ -3,7 +3,24 @@
 Version numbers follow `major.minor.patch`: a bug fix bumps patch, a new feature bumps minor,
 a change that breaks existing use bumps major.
 
-## 1.1.0 — unreleased
+## 1.2.0 — unreleased
+
+- SQL built from values is now found in Python too (f-strings, `+`, `%`, `.format()`), and in
+  every language also when the function that runs the query is in another file that is imported.
+  Queries in test files are not reported, nor those marked `noqa: S608` or `nosec`.
+- Findings and reports in the terminal are in English or Turkish, by the computer's language;
+  `language` in tokenwise.toml or TOKENWISE_LANGUAGE fixes it. **If you post `tokenwise risk` on
+  pull requests and want it in Turkish, set `language = "tr"`.** JSON output is unchanged.
+- An answer that goes round in circles is stopped (Ollama) instead of running to the token limit.
+- Local models below 3 billion parameters pick files but no longer edit, unless there is no other
+  model; `tokenwise doctor` warns.
+- Answers of small models that failed for the wrong reason: a block repeated after its end is read
+  up to there, and a new function written over the one next to it is put after it instead.
+- Asked again when a named parameter ("a seed parameter") was never added, a typo request changed
+  no text, or a query got a new placeholder without a value for it (Python, PHP).
+- Twelve more unseen tasks (`benchmark/unseen2`).
+
+## 1.1.0 — 2026-12-24
 
 - Measured against 1.0.0 with small local models: on seven unseen tasks the ladder went from 3/21
   to 9/21 and qwen2.5-coder:7b stayed at 6/21; on the 11 known tasks little changed (18/33 to

@@ -87,7 +87,7 @@ class Graph:
             for user in self.rdeps.get(node, ()):
                 if is_test_file(user):
                     return True
-                hops = plain_hops + (0 if _is_entry(user) else 1)
+                hops = plain_hops + (0 if is_entry(user) else 1)
                 if user not in seen and hops <= 1:
                     seen.add(user)
                     queue.append((user, hops))
@@ -146,7 +146,7 @@ class Graph:
         return sorted(found)
 
 
-def _is_entry(path: str) -> bool:
+def is_entry(path: str) -> bool:
     name = PurePosixPath(path).name
     return name == "__init__.py" or PurePosixPath(name).stem == "index"
 

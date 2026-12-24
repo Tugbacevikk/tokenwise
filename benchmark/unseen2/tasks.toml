@@ -1,0 +1,104 @@
+# Second set of tasks on other people's open source projects, written and committed before any
+# model saw them. The first set (../unseen) has been looked at since, so it says less now.
+# Rule: tokenwise is never changed because of what happens in these tasks. As soon as it is, they
+# are "seen", and new ones are needed (docs/verification.md, part 3).
+#
+#     tokenwise benchmark-models benchmark/unseen2/tasks.toml --repeat 3
+#
+# Every check fails on the original code and passes with the solution in reference.toml.
+
+[[task]]
+name = "schedule-clear-count"
+repo = "dbader/schedule"
+ref = "82a43db1b938d8fdf60103bd41f329e06c8d3651"
+request = "clear() should return how many jobs it deleted, both as a method of Scheduler and as the function of the module."
+check = "{python} {checks}/schedule_clear_count.py"
+files = ["schedule/__init__.py"]
+
+[[task]]
+name = "dotenv-get-key-default"
+repo = "theskumar/python-dotenv"
+ref = "4fbc6ff07215367ece731006855e732d1405992c"
+request = "get_key should take an optional default argument, returned when the key is not in the file. Without it, None is returned as before."
+check = "{python} {checks}/dotenv_get_key_default.py"
+files = ["src/dotenv/main.py"]
+
+[[task]]
+name = "tenacity-stop-below-one"
+repo = "jd/tenacity"
+ref = "72a0d432ffbd14ef7f5d8d41798a3c296db53cfd"
+request = "stop_after_attempt(0) and negative numbers make no sense: raise ValueError when max_attempt_number is less than 1."
+check = "{python} {checks}/tenacity_stop_below_one.py"
+files = ["tenacity/stop.py"]
+
+[[task]]
+name = "tomli-loads-bytes"
+repo = "hukkin/tomli"
+ref = "43a86ade8b795c6ef9b4ec53372a607cd1ed426f"
+request = "loads() should also accept bytes, decoded as UTF-8. Other types still raise TypeError."
+check = "{python} {checks}/tomli_loads_bytes.py"
+files = ["src/tomli/_parser.py"]
+
+[[task]]
+name = "semver-clean-non-string"
+repo = "npm/node-semver"
+ref = "10745038c12c6f98e0079b3f28365f28bf74f8e2"
+request = "clean() throws a TypeError when it is given something that is not a string, such as null or 5. It should return null instead."
+check = "{python} {checks}/semver_clean_non_string.py"
+files = ["functions/clean.js"]
+
+[[task]]
+name = "minimist-numbers-off"
+repo = "minimistjs/minimist"
+ref = "ecfdaea23e7931c0d529c52b743c711c3278a8ce"
+request = "Add an option `numbers`, true by default. With { numbers: false } nothing is converted to a number: option values and the arguments in _ stay strings."
+check = "{python} {checks}/minimist_numbers_off.py"
+files = ["index.js"]
+
+[[task]]
+name = "mitt-once"
+repo = "developit/mitt"
+ref = "6b41670516ed8e8b738612f60491995470aa63b3"
+request = "Add a once(type, handler) method to the emitter: the handler is called for the first event of that type and then removed."
+check = "{python} {checks}/mitt_once.py"
+files = ["src/index.ts"]
+
+[[task]]
+name = "dequal-invalid-dates"
+repo = "lukeed/dequal"
+ref = "37c21f675c1f538f2d4b63ebf19a161411e7a5fd"
+request = "Two invalid dates (new Date(NaN)) should be equal, both in dequal and in dequal/lite."
+check = "{python} {checks}/dequal_invalid_dates.py"
+files = ["src/index.js", "src/lite.js"]
+
+[[task]]
+name = "gohumanize-leading-space"
+repo = "dustin/go-humanize"
+ref = "40bf541cde2525d6f62c860877790fbe918b67e1"
+request = "ParseBytes(\" 42 MB\") fails because of the space at the start. Spaces at the start should be ignored."
+check = "{python} {checks}/gohumanize_leading_space.py"
+files = ["bytes.go"]
+
+[[task]]
+name = "uuid-contains"
+repo = "google/uuid"
+ref = "2d3c2a9cc518326daf99a383f07c4d3c44317e4d"
+request = "Add a method Contains(id UUID) bool to UUIDs that reports whether id is in the slice."
+check = "{python} {checks}/uuid_contains.py"
+files = ["uuid.go"]
+
+[[task]]
+name = "cast-yes-no"
+repo = "spf13/cast"
+ref = "cf50f91a5363030896c001046adcbb3808ed36e8"
+request = "ToBoolE should also understand the strings \"yes\" and \"on\" as true and \"no\" and \"off\" as false, in upper or lower case."
+check = "{python} {checks}/cast_yes_no.py"
+files = ["basic.go"]
+
+[[task]]
+name = "cli-remove-option"
+repo = "apache/commons-cli"
+ref = "dd32fcc838cc5f7ad19e9848d0fc964a6013b345"
+request = "Add a method removeOption(String opt) to Options. It removes the option with that short or long name, so it is no longer found by either name and no longer required, and returns whether there was one."
+check = "{python} {checks}/cli_remove_option.py"
+files = ["src/main/java/org/apache/commons/cli/Options.java"]

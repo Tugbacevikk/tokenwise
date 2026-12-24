@@ -18,6 +18,7 @@ from .analyzers import CATEGORIES, Finding, analyze
 from .config import Settings
 from .graph import Graph, build_graph
 from .history import History, head_commit, load_history
+from .phrases import Translate
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS scans (
@@ -325,13 +326,13 @@ def scan(
     return result
 
 
-def weekly_report(settings: Settings, days: int = 7, top: int = 5) -> str:
+def weekly_report(settings: Settings, days: int = 7, top: int = 5, t: Translate = str) -> str:
     """Markdown: score and trend, top priorities, what appeared and what was fixed."""
     history = load_history(settings.root)
     with HealthStore(health_path(settings)) as store:
         snaps = store.snapshots(100)
         if not snaps:
-            return "Henüz tarama yok. Önce `tokenwise scan` çalıştırın.\n"
+            return t("Henüz tarama yok. Önce `tokenwise scan` çalıştırın.") + "\n"
         latest = snaps[-1]
         since = (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds")
         older = [s for s in snaps if s["ts"] < since]
@@ -339,45 +340,47 @@ def weekly_report(settings: Settings, days: int = 7, top: int = 5) -> str:
         open_rows = ranked(store.open_findings(), history)
         changes = store.changed_since(days)
 
-    lines = [f"# Haftalık sağlık raporu — {settings.root.resolve().name}", ""]
+    lines = [t(f"# Haftalık sağlık raporu — {settings.root.resolve().name}"), ""]
     delta = latest["overall"] - before["overall"]
     sign = f"{delta:+d}" if before is not latest else "ilk tarama"
-    lines.append(f"**Genel skor: {latest['overall']}/100** ({sign}, son {days} gün)")
-    lines += ["", "| Kategori | Skor | Değişim |", "| --- | ---: | ---: |"]
+    lines.append(t(f"**Genel skor: {latest['overall']}/100** ({sign}, son {days} gün)"))
+    lines += ["", t("| Kategori | Skor | Değişim |"), "| --- | ---: | ---: |"]
     for c in CATEGORIES:
         d = latest["scores"][c] - before["scores"][c]
         lines.append(f"| {c} | {latest['scores'][c]} | {d:+d} |")
     lines += [
         "",
-        f"Açık bulgu: {latest['open_findings']} · yeni: {len(changes['new'])}"
-        f" · çözülen: {len(changes['resolved'])}",
+        t(
+            f"Açık bulgu: {latest['open_findings']} · yeni: {len(changes['new'])}"
+            f" · çözülen: {len(changes['resolved'])}"
+        ),
         "",
-        "## Öncelikli işler",
+        t("## Öncelikli işler"),
         "",
     ]
     if not open_rows:
-        lines.append("Açık bulgu yok.")
+        lines.append(t("Açık bulgu yok."))
     for f in open_rows[:top]:
         why = []
         if f["churn"]:
             why.append(f"{f['churn']} commit'te değişti")
         if f["fixes"]:
             why.append(f"{f['fixes']} hata düzeltmesi")
-        reason = f" — {', '.join(why)}" if why else ""
+        reason = f" — {', '.join(map(t, why))}" if why else ""
         lines.append(
-            f"- [ ] **#{f['id']}** `{f['file']}` {f['title']} ({f['severity']}){reason}."
-            f" Düzelt: `tokenwise fix {f['id']}`"
+            f"- [ ] **#{f['id']}** `{f['file']}` {t(f['title'])} ({f['severity']}){reason}."
+            f" {t('Düzelt')}: `tokenwise fix {f['id']}`"
         )
     for title, key in (("Yeni bulgular", "new"), ("Çözülenler", "resolved")):
         rows = changes[key]
         if rows:
-            lines += ["", f"## {title}", ""]
-            lines += [f"- #{f['id']} `{f['file']}` {f['title']}" for f in rows[:20]]
+            lines += ["", t(f"## {title}"), ""]
+            lines += [f"- #{f['id']} `{f['file']}` {t(f['title'])}" for f in rows[:20]]
             if len(rows) > 20:
-                lines.append(f"- … ve {len(rows) - 20} tane daha")
+                lines.append(t(f"- … ve {len(rows) - 20} tane daha"))
     lines += [
         "",
-        "_Skorlar deterministik analizlerden hesaplanır; bir güvenlik sertifikası değildir._",
+        t("_Skorlar deterministik analizlerden hesaplanır; bir güvenlik sertifikası değildir._"),
     ]
     return "\n".join(lines) + "\n"
 

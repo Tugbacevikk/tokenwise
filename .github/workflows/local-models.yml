@@ -53,6 +53,18 @@ jobs:
           - { file: benchmark/unseen/tasks.toml, only: cachetools }
           - { file: benchmark/unseen/tasks.toml, only: mux }
           - { file: benchmark/unseen/tasks.toml, only: slugify }
+          - { file: benchmark/unseen2/tasks.toml, only: schedule }
+          - { file: benchmark/unseen2/tasks.toml, only: dotenv }
+          - { file: benchmark/unseen2/tasks.toml, only: tenacity }
+          - { file: benchmark/unseen2/tasks.toml, only: tomli }
+          - { file: benchmark/unseen2/tasks.toml, only: semver }
+          - { file: benchmark/unseen2/tasks.toml, only: minimist }
+          - { file: benchmark/unseen2/tasks.toml, only: mitt }
+          - { file: benchmark/unseen2/tasks.toml, only: dequal }
+          - { file: benchmark/unseen2/tasks.toml, only: gohumanize }
+          - { file: benchmark/unseen2/tasks.toml, only: uuid }
+          - { file: benchmark/unseen2/tasks.toml, only: cast }
+          - { file: benchmark/unseen2/tasks.toml, only: cli }
     env:
       ONLY: ${{ matrix.only }}
       FILE: ${{ matrix.file }}

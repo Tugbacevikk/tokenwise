@@ -12,8 +12,9 @@ from typing import Protocol
 
 from .budget import RequestBudgetExceeded
 from .config import Settings
-from .effect import doubts
+from .effect import doubts, new_names
 from .focus import focused_view
+from .guard import ABOUT_REMOVING
 from .guard import problems as guard_problems
 from .llm import LLM, ContextTooLongError, Reply
 from .lookup import resolve_path
@@ -131,20 +132,23 @@ def _one_answer(search: str, replace: str) -> str:
     return parts[0] if parts else ("" if _DIVIDER.search(replace) else replace)
 
 
-_CLOSED_WITH_DIVIDER = re.compile(r"^[ \t]*={7}[ \t]*(?:\n[ \t]*```)?\s*\Z", re.M)
+_CLOSED_WITH_DIVIDER = re.compile(r"^[ \t]*={7}[ \t]*(?:\n|\Z)", re.M)
 
 
 def _close_last_block(text: str) -> str:
     """Ends the last block properly when the model closed it with ======= instead of
-    >>>>>>> REPLACE. Only at the very end of a reply and only after the block's own divider,
-    so a reply that was cut off is still not taken for a complete one."""
+    >>>>>>> REPLACE, or went on repeating itself after that line. Only when the block's own
+    divider came before, so a reply that was cut off is still not taken for a complete one."""
     start = text.rfind("<<<<<<< SEARCH")
-    end = _CLOSED_WITH_DIVIDER.search(text)
-    if start < 0 or end is None or ">>>>>>> REPLACE" in text[start:]:
+    if start < 0 or ">>>>>>> REPLACE" in text[start:]:
         return text
-    if not _DIVIDER.search(text[start : end.start()]):
+    own = _DIVIDER.search(text, start)
+    if own is None:
         return text
-    return text[: end.start()] + ">>>>>>> REPLACE\n"
+    end = _CLOSED_WITH_DIVIDER.search(text, own.end())
+    while end and not text[own.end() : end.start()].strip():  # the divider written twice
+        end = _CLOSED_WITH_DIVIDER.search(text, end.end())
+    return text[: end.start()] + ">>>>>>> REPLACE\n" if end else text
 
 
 def parse_edits(text: str, default_path: str | None = None) -> list[Edit]:
@@ -378,6 +382,27 @@ def plan_changes(root: Path, edits: list[Edit]) -> list[Change]:
     return [Change(p, originals[p], working[p]) for p in working if working[p] != originals[p]]
 
 
+_DEFINES = re.compile(
+    r"^[ \t]*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:def|function|func|class)\s+(\w+)", re.M
+)
+
+_ABOUT_REPLACING = re.compile(r"(?i)replac|renam|instead|yerine|değiştir|adlandır")
+
+
+def keep_replaced_code(edits: list[Edit], wanted: list[str]) -> bool:
+    """A model asked to add a function sometimes writes it over the one next to it. Puts the
+    old code back in front of the new, and says whether there was anything to put back.
+    `wanted`: names the request introduces."""
+    changed = False
+    for edit in edits:
+        before, after = (set(_DEFINES.findall(t)) for t in (edit.search, edit.replace))
+        if edit.whole or not before or before & after or not after & set(wanted):
+            continue
+        edit.replace = edit.search.rstrip("\n") + "\n\n\n" + edit.replace.lstrip("\n")
+        changed = True
+    return changed
+
+
 def build_prompt(
     request: str,
     paths: list[str],
@@ -411,6 +436,12 @@ def build_prompt(
     return "\n".join(parts)
 
 
+def _still_missing(new: list[str], text: str) -> str:
+    """The names the request introduces that the model has not written anywhere."""
+    names = [f"`{n}`" for n in new if not re.search(rf"\b{re.escape(n)}\b", text)]
+    return f" The request needs {', '.join(names)}, which you have not written." if names else ""
+
+
 def propose(
     request: str,
     paths: list[str],
@@ -437,6 +468,7 @@ def propose(
     doubtful: Proposal | None = None  # applies, but seems to miss the request
     before_growth: tuple[list[str], dict[str, list[str]]] | None = None
     too_large: set[str] = set()  # asked for, but do not fit the model's context
+    new = new_names(request, settings.root, all_files)
     for model in models:
         attempts = 0
         while attempts < ATTEMPTS_PER_MODEL:
@@ -498,6 +530,8 @@ def propose(
                 last_problem = "the reply had no edit blocks"
                 feedback = _no_edits_feedback(asked, paths, all_files)
                 continue
+            if new and not (ABOUT_REMOVING.search(request) or _ABOUT_REPLACING.search(request)):
+                keep_replaced_code(edits, new)
             try:
                 changes = plan_changes(settings.root, edits)
             except EditError as exc:
@@ -505,7 +539,7 @@ def propose(
                 feedback = (
                     f"Your previous edit could not be applied: {exc}. "
                     "Copy the SEARCH lines exactly from the files above."
-                )
+                ) + _still_missing(new, reply.text)
                 continue
             found = guard_problems(settings.root, changes, all_files, request)
             if found:
@@ -520,7 +554,8 @@ def propose(
             if not changes:
                 last_problem = NOTHING_CHANGED
                 feedback = ("Your edit left the file as it was: the part after ======= must differ"
-                            " from the SEARCH part. Write the changed lines there.")  # fmt: skip
+                            " from the SEARCH part. Write the changed lines there."
+                            + _still_missing(new, reply.text))  # fmt: skip
                 continue
             proposal = Proposal(changes, replies, paths, model=model)
             unsure = doubts(request, settings.root, changes, all_files)

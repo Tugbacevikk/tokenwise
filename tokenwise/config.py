@@ -51,6 +51,8 @@ provider = "{provider}"
 # Model ladder, cheapest first. The selector always uses the first one; the editor starts
 # at the rung the router picks and climbs on failure. One entry = no climbing.
 models = {models}
+# Language of findings and reports in the terminal: "en", "tr" or "auto" (the computer's)
+# language = "auto"
 # File types included in the project map
 extensions = [".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".cs", ".go", ".rs", ".php"]
 # Most files sent to the editor in one request
@@ -111,6 +113,7 @@ class Settings:
     provider: str = "anthropic"
     base_url: str = ""
     models: tuple[str, ...] = ANTHROPIC_MODELS
+    language: str = "auto"  # of the terminal's reports: "en", "tr" or "auto" (the computer's)
     extensions: tuple[str, ...] = DEFAULT_EXTENSIONS
     ignore_dirs: tuple[str, ...] = DEFAULT_IGNORE_DIRS
     max_file_bytes: int = 200_000
@@ -161,6 +164,9 @@ def load_settings(root: Path | str = ".") -> Settings:
     settings.base_url = os.getenv("TOKENWISE_BASE_URL", settings.base_url)
     if models := os.getenv("TOKENWISE_MODELS"):
         settings.models = tuple(m.strip() for m in models.split(",") if m.strip())
+    settings.language = os.getenv("TOKENWISE_LANGUAGE", settings.language)
+    if settings.language not in ("auto", "en", "tr"):
+        raise ValueError('tokenwise: `language` must be "auto", "en" or "tr"')
     if settings.router not in ("smart", "simple"):
         raise ValueError('tokenwise: `router` must be "smart" or "simple"')
     if settings.sandbox not in ("local", "docker"):

@@ -9,18 +9,20 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent / "tokenwise"
 BOOK = json.loads((ROOT / "static" / "en.json").read_text("utf-8"))
-PATTERNS = [re.compile(".*?".join(map(re.escape, k.split("{}"))), re.S) for k in BOOK]
+PATTERNS = [
+    re.compile(".*?".join(map(re.escape, k.replace("`", "").split("{}"))), re.S) for k in BOOK
+]
 TURKISH = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
 # Turkish that never reaches the page on its own: prompts, terminal reports, word lists
 SKIPPED = re.compile(
-    r"^(İstek: |#|\*\*|\||_|- |Çözülenler|Düzelt|kötüleşti: |önem )|^\{last\[|bilinmeyen araç|"
-    r"kurulu değil|coverage\.json|Önceki öneri|commit'te değişti|hata düzeltmesi$|bağımlı$|"
-    r"tokenwise scan|önceden vardı|^X kötüleşti$|^; öneri hazır|Son sorun|^ |Önce: $|Açık bulgu"
+    r"^(İstek: |# |\*\*(?!Genel|Risk)|_\(|- X)|^\{last\[|bilinmeyen araç|"
+    r"kurulu değil|coverage\.json|Önceki öneri|bağımlı$|"
+    r"^; öneri hazır|Son sorun|^ |Önce: $"
 )
 
 
 def covered(text: str) -> bool:
-    return any(p.fullmatch(text) for p in PATTERNS)
+    return any(p.fullmatch(text.replace("`", "")) for p in PATTERNS)
 
 
 def server_texts() -> list[str]:
@@ -72,3 +74,57 @@ def test_english_side_is_english_and_keeps_the_values():
         assert not TURKISH.search(english), english
         slots = english.count("{}") + len(re.findall(r"\{\d\}", english))
         assert slots <= turkish.count("{}"), english
+
+
+def test_terminal_reports_in_english(tmp_path):
+    """Whole reports, so that a text put together from parts is covered too."""
+    import subprocess
+
+    from tokenwise.config import Settings
+    from tokenwise.health import scan, weekly_report
+    from tokenwise.phrases import to_english, translator
+    from tokenwise.release import assess, to_markdown
+
+    def git(*args: str) -> None:
+        who = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "-C", str(tmp_path), *who, *args], check=True, capture_output=True)
+
+    def branches(n: int) -> str:
+        return "def busy(x):\n" + "".join(
+            f"    if x == {i}:\n        return {i}\n" for i in range(n)
+        )
+
+    git("init", "-q", "-b", "main")
+    (tmp_path / "a.py").write_text(branches(14), "utf-8")
+    (tmp_path / "b.py").write_text("import a\n\n\ndef use():\n    return a.busy(1)\n", "utf-8")
+    git("add", "."), git("commit", "-qm", "fix: start")
+    git("checkout", "-qb", "work")
+    (tmp_path / "a.py").write_text(
+        branches(24) + "\n\n" + branches(13).replace("busy", "more"), "utf-8"
+    )
+    git("commit", "-qam", "grow")
+    settings = Settings(root=tmp_path)
+    scan(settings)
+    report = assess(settings, "main")
+    assert report.new_findings and report.worse_findings
+    for text in (to_markdown(report, to_english), weekly_report(settings, t=to_english)):
+        assert "complex" in text and not TURKISH.search(text), text
+    assert TURKISH.search(to_markdown(report))
+    assert translator("tr")("Güvenlik") == "Güvenlik" and translator("en")("Güvenlik") == "Security"
+    two = "f karmaşık (karmaşıklık 1 → 2); g karmaşık (karmaşıklık 3 → 4)"
+    assert to_english(two) == "f is complex (complexity 1 → 2); g is complex (complexity 3 → 4)"
+
+
+def test_the_computers_language_decides_unless_the_setting_does(tmp_path, monkeypatch):
+    from tokenwise.config import load_settings
+    from tokenwise.phrases import system_language
+
+    monkeypatch.setenv("LC_ALL", "tr_TR.UTF-8")
+    assert system_language() == "tr"
+    monkeypatch.setenv("LC_ALL", "de_DE.UTF-8")
+    assert system_language() == "en"
+    monkeypatch.setenv("TOKENWISE_LANGUAGE", "tr")
+    assert load_settings(tmp_path).language == "tr"
+    monkeypatch.setenv("TOKENWISE_LANGUAGE", "xx")
+    with pytest.raises(ValueError, match="language"):
+        load_settings(tmp_path)

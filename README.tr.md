@@ -114,7 +114,7 @@ extensions = [".py", ".js", ".jsx", ".ts", ".tsx"]
 max_files = 8
 ```
 
-`models` bir merdivendir: dosya seçici hep ilkini kullanır; düzenleyici, yönlendiricinin seçtiği basamaktan başlar (kolay → 1., orta → 2., zor → 3.) ve her basamakta 2 deneme yapıp bir üste çıkar. Tek model yazarsan merdiven yoktur, sadece tekrar dener. `TOKENWISE_PROVIDER`, `TOKENWISE_BASE_URL` ve `TOKENWISE_MODELS` (virgülle ayrılmış) ortam değişkenleri ayar dosyasını ezer. API anahtarı sadece `.env` içinde durur ve `init` onu `.gitignore`'a ekler.
+`models` bir merdivendir: dosya seçici hep ilkini kullanır; düzenleyici, yönlendiricinin seçtiği basamaktan başlar (kolay → 1., orta → 2., zor → 3.) ve her basamakta 2 deneme yapıp bir üste çıkar. Tek model yazarsan merdiven yoktur, sadece tekrar dener. Adında 3 milyar parametreden küçük olduğu yazan modeller (`:1.5b` gibi) yalnızca dosya seçer, düzenleme basamağı sayılmaz; listede başka model yoksa `tokenwise doctor` uyarır. Terminaldeki bulguların ve raporların dili bilgisayarın diline uyar; `language = "tr"` ya da `"en"` ile sabitlenir. `TOKENWISE_PROVIDER`, `TOKENWISE_BASE_URL`, `TOKENWISE_LANGUAGE` ve `TOKENWISE_MODELS` (virgülle ayrılmış) ortam değişkenleri ayar dosyasını ezer. API anahtarı sadece `.env` içinde durur ve `init` onu `.gitignore`'a ekler.
 
 ### Büyük dosyalar
 
@@ -494,7 +494,7 @@ Dil desteği (Tree-sitter kuruluyken):
 | Karmaşıklık ve uzunluk bulguları | ✓ | ✓ | ✓ | ✓ |
 | Kabuk komutu (`sh -c`, `Runtime.exec`, `child_process.exec`) | ✓ | ✓ | ✓ | ✓ |
 | Metni kod olarak çalıştırma (`eval`) | ✓ | ✓ | – | – |
-| SQL'e değer yapıştırma | – | ✓ | ✓ | ✓ |
+| SQL'e değer yapıştırma | ✓ | ✓ | ✓ | ✓ |
 | HTML'e hesaplanan değer yazma (XSS) | – | ✓ | ✓ | – |
 | Kapatılmış sertifika denetimi | – | ✓ | ✓ | – |
 | Güvensiz nesne okuma (pickle, ObjectInputStream) | ✓ | – | – | ✓ |
@@ -508,8 +508,9 @@ Go döngüye zaten izin vermez, Java'da sınıfların birbirini kullanması ola�
 JS/TS içe aktarmaları sözdizimi ağacından okunur: yorum ya da metin içindeki `import`
 sayılmaz, fonksiyon içindeki `require()` döngü oluşturmaz. `tsconfig.json`'daki `paths`
 kısaltmaları (`@/lib/http`) izlenir. Güvenlik kuralları aynı fonksiyonun içini görür. SQL
-için bir adım ileri gidilir: sorgu aynı dosyadaki başka bir fonksiyona verilip orada
-çalıştırılıyorsa da bulunur. Dosyalar arası takip yoktur.
+için bir adım ileri gidilir: sorgu, aynı dosyadaki ya da içe aktarılan bir dosyadaki başka bir
+fonksiyona verilip orada çalıştırılıyorsa da bulunur. İki adımlı aktarmalar (a → b → c) ve
+parametreyle gelen nesneler (içe aktarılmayan bir `db`) izlenmez.
 - **Konteynerde kontrol:** `tokenwise.toml` dosyasına `sandbox = "docker"` yazılırsa test
   komutu ağı kapalı, sistemi salt okunur ve CPU/bellek sınırlı bir konteynerde çalışır.
   Docker yoksa kontrol "başarısız" değil "atlandı" sayılır.

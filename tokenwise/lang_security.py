@@ -1,7 +1,8 @@
 """Security checks for Go and Java, and SQL and TLS checks they share with JavaScript and
 TypeScript. Like the others they read the syntax tree and report only what is visible in one
-function, except for SQL: a query built in one function and run by another one of the same file
-that takes it as a parameter is reported where it is built. Fixed text is never reported.
+function, except for SQL: a query built in one function and run by another that takes it as a
+parameter, in the same file or in one it uses, is reported where it is built. Fixed text is
+never reported.
 
 A value held in a local variable is followed one step (`String q = "SELECT ..." + id;` and
 then `executeQuery(q)`). Names in capitals count as constants."""
@@ -265,12 +266,22 @@ def _js_hit(node, lang: syntax.Lang) -> Hit | None:
 _CHECKS = {"go": _go_hit, "java": _java_hit, "javascript": _js_hit}
 
 
-def security_hits(path: str, source: str) -> list[Hit]:
-    """The risky calls of a Go, Java, JavaScript or TypeScript file, in source order."""
+def sql_runners(path: str, source: str) -> dict[str, set[int]]:
+    """Functions of the file that run one of their parameters as SQL: name -> positions."""
+    lang = syntax.language_for(path)
+    if lang is None or not any(name in source for name in _SQL_CALLS[lang.name]):
+        return {}
+    tree = syntax.parse(path, source)
+    return _sql_runners(tree, lang) if tree is not None else {}
+
+
+def security_hits(path: str, source: str, imported: dict[str, set[int]] | None = None) -> list[Hit]:
+    """The risky calls of a Go, Java, JavaScript or TypeScript file, in source order.
+    `imported`: what `sql_runners` found in the files this one uses."""
     lang, tree = syntax.language_for(path), syntax.parse(path, source)
     if lang is None or tree is None:
         return []
-    runners = _sql_runners(tree, lang)
+    runners = {**(imported or {}), **_sql_runners(tree, lang)}
     found = (
         _CHECKS[lang.name](node, lang) or _passed_sql(node, runners, lang)
         for node in syntax.walk(tree.root_node)
