@@ -128,3 +128,19 @@ def test_mutants_break_only_added_lines_and_still_parse(quality):
     assert {"if n < 8:", "if n <= 9:"} <= lines
     assert all(number in (2, 3) for number, _, _ in found)
     assert 'raise ValueError("n < 8")' not in lines  # text in quotes is left alone
+
+
+def test_a_model_that_never_stops_fails_its_run_and_not_the_benchmark(monkeypatch, tmp_path):
+    from tokenwise.llm import NoAnswerInTimeError
+
+    class Endless:
+        def complete(self, **call):
+            raise NoAnswerInTimeError("server did not answer in time (model 'small')")
+
+    monkeypatch.setattr(cli, "make_llm", lambda s: Endless())
+    out = tmp_path / "m.md"
+    done = CliRunner().invoke(cli.app, ["benchmark-models", str(BENCH / "tasks.toml"), "--models",
+                                        "small", "--repeat", "1", "-o", str(out)])  # fmt: skip
+    shutil.rmtree(BENCH / ".tokenwise", ignore_errors=True)
+    assert done.exit_code == 0, done.output
+    assert "| typo | 0/1 |" in out.read_text("utf-8")

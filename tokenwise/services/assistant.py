@@ -113,7 +113,7 @@ class Assistant:
         # The planner reads the whole map, so it is the middle rung: smarter than the selector,
         # cheaper than the top model.
         system = PLAN_SYSTEM.format(
-            max_threads=MAX_THREADS, repo_map=build_map(self.settings, files)
+            max_threads=MAX_THREADS, repo_map=build_map(self.settings, files, goal)
         )
         reply = self._ask(model, system, goal, 2000, "planner", "plan")
         threads = parse_plan(reply.text, files)

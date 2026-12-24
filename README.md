@@ -11,8 +11,8 @@ only the lines that change. You see the diff and what it cost before anything is
 It works with Claude, with free local models through [Ollama](https://ollama.com), with
 [OpenRouter](https://openrouter.ai) and with any OpenAI-compatible server.
 
-> The web page, the health scan and the risk report speak Turkish for now. The command line
-> speaks English, and you can write requests in either language.
+> The web page speaks English and Turkish. The scan and risk reports of the command line are in
+> Turkish for now. Write your requests in any language your model understands.
 
 ## Install
 
@@ -83,7 +83,8 @@ Set `budget_usd_week` or `max_usd_per_request` in `tokenwise.toml` to put a ceil
 | Unsafe deserialization | ✓ | – | – | ✓ |
 | Import cycles | ✓ | ✓ | – | – |
 
-The security rules look inside one function at a time. They point at places worth reading;
+The security rules look inside one function at a time; SQL is also followed into a function of
+the same file. They point at places worth reading;
 they do not replace a security review. The risk score is a hint built from the project's own
 structure and history: on 10 open source projects its mean AUC was 0.68, where 0.5 is a coin
 toss.
@@ -94,25 +95,27 @@ into `.github/workflows/`. It needs no API key.
 
 ## How well does it work?
 
-Measured on 23 December 2026 with small free models on GitHub's CPU machines: 11 tasks, each run
-three times per model. A task counts as solved only if its own check passes. "Before" and
-"after" are the same tasks before and after bugs this measurement uncovered were fixed.
+Measured on 23 December 2026 with small free models on GitHub's CPU machines, each task three
+times per model. A task counts as solved only if its own check passes.
 
-| Model | Solved before | Solved after |
-| --- | ---: | ---: |
-| qwen2.5-coder:1.5b | 0/33 | 3/33 |
-| qwen2.5-coder:3b | 9/33 | 14/33 |
-| qwen2.5-coder:7b | 4/33 | **21/33** |
-| Ladder: start small, escalate on failure | 9/33 | 18/33 |
+| Model | 11 known tasks, 1.0.0 | 11 known tasks, 1.1.0 | 7 unseen tasks, 1.0.0 | 7 unseen tasks, 1.1.0 |
+| --- | ---: | ---: | ---: | ---: |
+| qwen2.5-coder:1.5b | 3/33 | 3/33 | 0/21 | 0/21 |
+| qwen2.5-coder:3b | 14/33 | 18/33 | 2/21 | 0/21 |
+| qwen2.5-coder:7b | 21/33 | **22/33** | 6/21 | 6/21 |
+| Ladder: start small, escalate on failure | 18/33 | 18/33 | 3/21 | **9/21** |
 
-- With models this small, about one attempt in three still fails at best. Read the diff.
-- The ladder did not beat the 7b model on its own: a small model can return an edit that applies
-  but is wrong. Set `check`, so that such an edit counts as a failure.
-- The tasks were written by the project's author and the fixes were made after seeing these
-  failures, so expect less on your own code. Claude and other large models have not been
-  measured yet.
+- The known tasks come from the author's projects, and tokenwise was corrected after seeing it
+  fail on them. The unseen ones are from other people's projects and were fixed in advance; they
+  are the fairer test, but seven tasks are few. An eighth could not be measured (a model timed
+  out).
+- With models this small, expect more than half of the attempts on unfamiliar code to fail. Read
+  the diff.
+- The 1.5b model is too small for this. Neither the 7b model alone nor the ladder is clearly
+  better than the other.
+- Claude and other large models have not been measured yet.
 
-With hand-written ideal answers instead of a model, 20 tasks needed 95% fewer input tokens than
+With hand-written ideal answers instead of a model, 20 tasks needed 94% fewer input tokens than
 sending the whole project. That is an upper bound for the saving, not a typical result.
 
 ## Your data
@@ -128,7 +131,9 @@ sending the whole project. That is an upper bound for the saving, not a typical 
 - [Measurements](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/measurements.md) and [how to check them](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/verification.md) (Turkish)
 - [Changelog](https://github.com/Tugbacevikk/tokenwise/blob/main/CHANGELOG.md)
 
-Bugs and ideas are welcome in [Issues](https://github.com/Tugbacevikk/tokenwise/issues). For code:
+**The most useful thing you can give is a [task from your own project](https://github.com/Tugbacevikk/tokenwise/issues/new?template=benchmark_task.yml)**:
+it shows how the tool does on code its author has never seen. Wrong warnings are worth a
+[report](https://github.com/Tugbacevikk/tokenwise/issues/new?template=false_alarm.yml) too. For code:
 `pip install -e ".[dev]"`, then `ruff check .` and `pytest` should pass.
 
 ## License

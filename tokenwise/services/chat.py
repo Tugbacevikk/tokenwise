@@ -93,7 +93,7 @@ def _explain(assistant: Assistant, session: dict, text: str, history: str, files
     if shown:
         context = read_context(settings.root, shown)
     else:
-        context = build_map(settings, all_files)
+        context = build_map(settings, all_files, text)
     answer = assistant.explain(text, history, context[: CONTEXT_CHARS * 2])
     return message("assistant", "explain", answer)
 

@@ -49,6 +49,7 @@
   select, input[type=text] { font-size: 14px; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); max-width: 100%; }
   .btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 
+  .lang { margin-top: auto; }
   /* side */
   aside { background: var(--side); padding: 16px 12px; overflow: auto; display: flex; flex-direction: column; gap: 18px; }
   aside label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px 4px; }
@@ -183,7 +184,7 @@
 <aside>
   <div>
     <label for="project">Proje</label>
-    <select id="project"></select>
+    <select id="project" class="raw"></select>
   </div>
   <nav aria-label="Bölümler">
     <button data-view="work" aria-current="page">Çalış</button>
@@ -203,6 +204,10 @@
       <div id="plans"></div>
     </div>
   </details>
+  <div class="lang">
+    <label for="lang">Dil</label>
+    <select id="lang" class="raw"><option value="tr">Türkçe</option><option value="en">English</option></select>
+  </div>
 </aside>
 
 <main>
@@ -306,11 +311,62 @@ const SIGNALS = {
   history: "bu projede bu seviyede daha güçlü modele geçilen istek",
 };
 
-function el(tag, cls, text) {
+/* --- language ---------------------------------------------------------------------- */
+// The page and the server's messages are written in Turkish; en.json holds the English for
+// each, with {} for the parts that change. Text of the user, a model or a file goes through
+// raw(), which never translates.
+
+let lang = "tr";
+let phrases = {};
+let patterns = [];
+
+function usePhrases(book) {
+  phrases = book;
+  const literal = (key) => key.replaceAll("{}", "").length;
+  const escaped = (part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  patterns = Object.keys(book).filter((k) => k.includes("{}"))
+    .sort((a, b) => literal(b) - literal(a))
+    .map((key) => [new RegExp("^" + key.split("{}").map(escaped).join("([^]*?)") + "$"), book[key]]);
+}
+
+function tr(text) {
+  text = String(text);
+  if (lang === "tr" || !text.trim()) return text;
+  if (Object.hasOwn(phrases, text)) return phrases[text];
+  for (const [pattern, english] of patterns) {
+    const found = pattern.exec(text);
+    if (!found) continue;
+    let n = 0;
+    return english.replace(/\{(\d*)\}/g, (_, i) => tr(found[i === "" ? ++n : Number(i) + 1] ?? ""));
+  }
+  return text;
+}
+
+const locale = () => (lang === "tr" ? "tr-TR" : "en-US");
+
+function translatePage() {
+  document.documentElement.lang = lang;
+  if (lang === "tr") return;
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const node = walk.currentNode;
+    const text = node.data.trim();
+    if (text && !node.parentElement.closest("script, .raw")) node.data = node.data.replace(text, () => tr(text));
+  }
+  for (const name of ["title", "placeholder", "aria-label"]) {
+    for (const node of document.querySelectorAll(`[${name}]`)) node.setAttribute(name, tr(node.getAttribute(name)));
+  }
+}
+
+function raw(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+function el(tag, cls, text) {
+  return raw(tag, cls, text === undefined ? undefined : tr(text));
 }
 
 function button(label, onClick, primary = false) {
@@ -338,14 +394,14 @@ function unifiedView(diff) {
     const isAdd = line.startsWith("+") && !line.startsWith("+++");
     const isDel = line.startsWith("-") && !line.startsWith("---");
     const cls = isAdd ? "add" : isDel ? "del" : line.startsWith("@@") ? "hunk" : "";
-    pre.appendChild(el("div", cls, line));
+    pre.appendChild(raw("div", cls, line));
   }
   return pre;
 }
 
 function sideBySideView(diff) {
   const wrap = el("div", "sbs");
-  const cell = (text, cls) => el("div", "cell " + cls, text);
+  const cell = (text, cls) => raw("div", "cell " + cls, text);
   let removed = [];
   let added = [];
   const flush = () => {
@@ -399,10 +455,10 @@ function refreshThreads(plan) {
     card.className = "thread " + t.status;
     const blocked = t.depends_on.some((i) => plan.threads[i].status !== "done");
     run.disabled = blocked || t.status !== "pending";
-    run.title = blocked ? "Önce bağlı olduğu adımlar bitmeli (ya da 'Bitti say')." : "";
+    run.title = blocked ? tr("Önce bağlı olduğu adımlar bitmeli (ya da 'Bitti say').") : "";
     skip.style.display = done.style.display = t.status === "pending" ? "" : "none";
     reopen.style.display = t.status === "pending" ? "none" : "";
-    badge.textContent = t.status in names ? names[t.status] : t.status;
+    badge.textContent = tr(t.status in names ? names[t.status] : t.status);
     badge.style.display = badge.textContent ? "" : "none";
   }
 }
@@ -440,7 +496,7 @@ async function downloadExport(plan) {
 function speak(text) {
   if (!speakReplies || !("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = "tr-TR";
+  u.lang = locale();
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
@@ -474,18 +530,18 @@ function addAssistant(boxed = true) {
 
 function addUser(text) {
   $("welcome").hidden = true;
-  log.appendChild(el("div", "user", text));
+  log.appendChild(raw("div", "user", text));
   scrollDown();
 }
 
 // A waiting line that counts seconds; local models can take minutes.
 function waiting(parent, text) {
-  const line = el("div", "muted", text + "…");
+  const line = el("div", "muted", tr(text) + "…");
   const start = Date.now();
   const timer = setInterval(() => {
     if (!line.isConnected) return clearInterval(timer);
     const s = Math.round((Date.now() - start) / 1000);
-    line.textContent = `${text}… ${s} sn` + (s >= 15 ? ". Yerel modellerde birkaç dakika sürebilir." : "");
+    line.textContent = tr(`${text}… ${s} sn` + (s >= 15 ? ". Yerel modellerde birkaç dakika sürebilir." : ""));
   }, 1000);
   parent.appendChild(line);
   return line;
@@ -498,7 +554,7 @@ function setBusy(on) {
 
 function hint(text, cls = "") {
   $("hint").className = cls;
-  $("hint").textContent = text || "Enter gönderir, Shift+Enter alt satıra geçer";
+  $("hint").textContent = tr(text || "Enter gönderir, Shift+Enter alt satıra geçer");
 }
 
 /* --- views ------------------------------------------------------------------------- */
@@ -532,11 +588,11 @@ async function checkSetup() {
   }
   const again = button("Tekrar kontrol et", async () => {
     again.disabled = true;
-    again.textContent = "Kontrol ediliyor…";
+    again.textContent = tr("Kontrol ediliyor…");
     try {
       if (await checkSetup()) { hint("Model hazır, isteğini gönderebilirsin.", "ok"); await refresh(); }
       else hint("Model hâlâ hazır değil.", "warn");
-    } catch (e) { hint(e.message, "err"); again.disabled = false; again.textContent = "Tekrar kontrol et"; }
+    } catch (e) { hint(e.message, "err"); again.disabled = false; again.textContent = tr("Tekrar kontrol et"); }
   }, true);
   add(panel, add(el("div", "btns"), again));
   box.appendChild(panel);
@@ -545,11 +601,11 @@ async function checkSetup() {
 
 function command(text) {
   const copy = button("Kopyala", async () => {
-    try { await navigator.clipboard.writeText(text); copy.textContent = "Kopyalandı"; }
-    catch { copy.textContent = "Kopyalanamadı"; }
-    setTimeout(() => (copy.textContent = "Kopyala"), 1500);
+    try { await navigator.clipboard.writeText(text); copy.textContent = tr("Kopyalandı"); }
+    catch { copy.textContent = tr("Kopyalanamadı"); }
+    setTimeout(() => (copy.textContent = tr("Kopyala")), 1500);
   });
-  return add(el("div", "cmd"), el("code", "", text), copy);
+  return add(el("div", "cmd"), raw("code", "", text), copy);
 }
 
 /* --- proposals ------------------------------------------------------------------------ */
@@ -559,8 +615,8 @@ function receipt(res) {
   const line = (k, v, cls = "") => box.appendChild(add(el("div", cls), el("span", "", k), el("span", "", v)));
   line("Model", res.model || "–");
   if (res.difficulty) line("Zorluk", LEVELS[res.difficulty] || res.difficulty);
-  line("Okunan", res.usage.input.toLocaleString("tr-TR") + " token");
-  line("Yazılan", res.usage.output.toLocaleString("tr-TR") + " token");
+  line("Okunan", res.usage.input.toLocaleString(locale()) + " token");
+  line("Yazılan", res.usage.output.toLocaleString(locale()) + " token");
   line("Tutar", usd(res.cost_usd), "total");
   const why = routeText(res.route);
   if (why) box.appendChild(add(el("details"), el("summary", "", "Neden bu model"), el("span", "", why)));
@@ -595,10 +651,10 @@ function resultView(res) {
     const state = res.check.passed ? ["ok", "Testler geçti."] :
       res.check.passed === false ? ["err", "Testler geçmedi."] : ["warn", "Testler çalıştırılmadı."];
     say(...state);
-    if (res.check.output) box.appendChild(add(el("details"), el("summary", "muted", "Test çıktısı"), el("pre", "", res.check.output)));
+    if (res.check.output) box.appendChild(add(el("details"), el("summary", "muted", "Test çıktısı"), raw("pre", "", res.check.output)));
   }
   for (const c of res.changes) {
-    box.appendChild(el("div", "file", `${c.path}  +${c.added} −${c.removed}`));
+    box.appendChild(raw("div", "file", `${c.path}  +${c.added} −${c.removed}`));
     box.appendChild(diffView(c.diff));
   }
   const refine = button("Düzeltme iste", () => startRefine());
@@ -626,7 +682,7 @@ function resultView(res) {
       say(applied.check.passed ? "ok" : "err", applied.check.passed ? "Testler geçti." : "Testler geçmedi. Geri alabilir ya da hatayı düzelttirebilirsin.");
       if (applied.check.passed === false) {
         after.appendChild(button("Hatayı düzelttir", () => {
-          startRefine(`Uygulanan değişiklikten sonra testler şu hatayı verdi:\n${(applied.check.output || "").slice(-1500)}\nBunu düzelt.`);
+          startRefine(tr(`Uygulanan değişiklikten sonra testler şu hatayı verdi:\n${(applied.check.output || "").slice(-1500)}\nBunu düzelt.`));
         }, true));
       }
       box.appendChild(after);
@@ -657,7 +713,7 @@ function resultView(res) {
     const note = waiting(box, "Kontrol ediliyor");
     try {
       const r = await api(P(`/runs/${res.run_id}/review`), {});
-      note.replaceWith(add(el("div"), el("h3", "", "Kontrol sonucu"), el("div", "pre", r.review)));
+      note.replaceWith(add(el("div"), el("h3", "", "Kontrol sonucu"), (r.review.trim() === "Sorun görünmüyor." ? el : raw)("div", "pre", r.review.trim())));
       refresh();
     } catch (e) { note.replaceWith(el("div", "err", e.message)); look.disabled = false; }
   });
@@ -669,7 +725,7 @@ function resultView(res) {
 function startRefine(text = "") {
   setIntent("refine");
   $("banner").hidden = false;
-  $("banner-text").textContent = "Son öneriyi düzeltiyorsun. Neyin farklı olması gerektiğini yaz.";
+  $("banner-text").textContent = tr("Son öneriyi düzeltiyorsun. Neyin farklı olması gerektiğini yaz.");
   $("input").value = text;
   grow();
   show("work");
@@ -687,19 +743,19 @@ function renderPlan(plan) {
   $("welcome").hidden = true;
   const box = el("div", "assistant boxed plan");
   const runAllBtn = button("Adımları sırayla yap", () => runAll(plan, runAllBtn), true);
-  add(box, el("h2", "", plan.goal),
+  add(box, raw("h2", "", plan.goal),
     el("p", "muted", `${plan.threads.length} adım. Her adımda önce farkı görürsün, sen onaylayınca sıradakine geçilir.`),
     add(el("div", "btns"), runAllBtn, button("Planı indir", () => downloadExport(plan))));
   plan.cards = [];
   for (const t of plan.threads) {
     const card = el("div", "thread");
     const badge = el("span", "badge", "");
-    card.appendChild(add(el("div", "thread-head"), el("span", "num", t.index + 1), el("strong", "", t.title), badge));
-    card.appendChild(el("pre", "prompt", t.prompt));
+    card.appendChild(add(el("div", "thread-head"), el("span", "num", t.index + 1), raw("strong", "", t.title), badge));
+    card.appendChild(raw("pre", "prompt", t.prompt));
     const facts = [LEVELS[t.level] || t.level];
     if (t.depends_on.length) facts.push("önce şu adım bitmeli: " + t.depends_on.map((i) => i + 1).join(", "));
     if (t.files.length) facts.push(t.files.join(", "));
-    card.appendChild(el("div", "muted", facts.join("; ")));
+    card.appendChild(raw("div", "muted", facts.map(tr).join("; ")));
     const run = button("Bu adımı yap", () => runThread(plan, t), true);
     const skip = button("Atla", () => setStatus(plan, t, "skipped"));
     const done = button("Bitti say", () => setStatus(plan, t, "done"));
@@ -710,8 +766,8 @@ function renderPlan(plan) {
   }
   const input = el("input");
   input.type = "text";
-  input.setAttribute("aria-label", "Planda değişiklik");
-  input.placeholder = "Planı değiştir. Örn: 2. adımı ikiye böl";
+  input.setAttribute("aria-label", tr("Planda değişiklik"));
+  input.placeholder = tr("Planı değiştir. Örn: 2. adımı ikiye böl");
   const ask = button("Planı güncelle", async () => {
     const text = input.value.trim();
     if (!text || busy) return;
@@ -784,9 +840,9 @@ function renderMessage(m, live = false) {
   const box = addAssistant(false);
   if (m.kind === "question") {
     add(box, el("div", "", m.content));
-    for (const q of m.questions || []) box.appendChild(el("div", "q", q));
+    for (const q of m.questions || []) box.appendChild(raw("div", "q", q));
   } else {
-    box.appendChild(el("div", m.kind === "error" ? "err" : "pre", m.content));
+    box.appendChild(m.kind === "error" ? el("div", "err", m.content) : raw("div", "pre", m.content));
   }
   if (live && m.kind !== "error") speak([m.content, ...(m.questions || [])].join(" "));
   scrollDown();
@@ -797,7 +853,8 @@ async function loadSessions() {
   const list = await api(P("/sessions"));
   $("sessions").replaceChildren();
   for (const s of list) {
-    const b = button(s.title || "Adsız sohbet", () => openSession(s.id));
+    const b = button("Adsız sohbet", () => openSession(s.id));
+    if (s.title) b.textContent = s.title;
     b.title = s.title || "";
     if (s.id === sid) b.className = "on";
     $("sessions").appendChild(b);
@@ -861,7 +918,7 @@ async function send() {
 
 async function sendTurn(text, chosen, overBudget = false) {
   const files = picked;
-  const mine = el("div", "user", text);
+  const mine = raw("div", "user", text);
   $("welcome").hidden = true;
   log.appendChild(mine);
   const note = addAssistant(false);
@@ -913,7 +970,7 @@ function renderHealth() {
   const body = $("health-body");
   body.replaceChildren();
   const last = health.latest;
-  $("scan-btn").textContent = last ? "Yeniden tara" : "Projeyi tara";
+  $("scan-btn").textContent = tr(last ? "Yeniden tara" : "Projeyi tara");
   if (!last) return;
   const score = last.overall;
   const words = score >= 85 ? "Proje iyi durumda." : score >= 65 ? "Genel olarak iyi, birkaç yere bakmaya değer." : "İlgilenmen gereken yerler var.";
@@ -922,7 +979,7 @@ function renderHealth() {
   big.id = "health-score";
   const prev = health.trend.length > 1 ? health.trend[health.trend.length - 2].overall : null;
   const diff = prev === null ? "" : score === prev ? " Önceki taramayla aynı." : ` Önceki taramadan ${Math.abs(score - prev)} puan ${score > prev ? "yüksek" : "düşük"}.`;
-  add(left, big, el("p", "", words + diff), el("p", "muted", "Son tarama: " + new Date(last.ts).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })));
+  add(left, big, raw("p", "", `${tr(words)} ${tr(diff.trim())}`), el("p", "muted", "Son tarama: " + new Date(last.ts).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })));
   const right = el("div");
   for (const [k, v] of Object.entries(last.scores).filter(([k]) => k !== "overall").sort((a, b) => a[1] - b[1])) {
     const fill = el("div");
@@ -953,7 +1010,7 @@ function renderHealth() {
 
 function findingRow(f) {
   const row = el("div", "finding");
-  const text = add(el("div"), el("h3", "", f.title), el("div", "where", f.line ? `${f.file}:${f.line}` : f.file));
+  const text = add(el("div"), el("h3", "", f.title), raw("div", "where", f.line ? `${f.file}:${f.line}` : f.file));
   if (f.detail) text.appendChild(el("div", "muted", f.detail));
   const btns = el("div", "btns");
   const mark = async (status) => {
@@ -991,8 +1048,8 @@ function prefill(text, files, chosen, findingId) {
   renderChips();
   setIntent(chosen);
   $("banner").hidden = false;
-  $("banner-text").textContent = "İsteği hazırladım. İstersen düzenle, sonra gönder.";
-  $("input").value = text;
+  $("banner-text").textContent = tr("İsteği hazırladım. İstersen düzenle, sonra gönder.");
+  $("input").value = tr(text);
   grow();
   estimateSoon();
   $("input").focus();
@@ -1058,7 +1115,7 @@ function renderRisk(r, body) {
     body.appendChild(add(el("div", "section"), el("h2", "", "Senin için yapabileceklerim"), btns));
   }
   const reason = (s) => add(el("div", "reason"), el("h3", "", s.label), el("span", "", `${s.points} puan`),
-    el("div", "muted", s.reasons.join("; ").replaceAll("`", "")), el("div", "muted", `Bu bilginin güvenilirliği: ${CONFIDENCE[s.confidence] || s.confidence}`));
+    raw("div", "muted", s.reasons.map((x) => tr(x.replaceAll("`", ""))).join("; ")), el("div", "muted", `Bu bilginin güvenilirliği: ${CONFIDENCE[s.confidence] || s.confidence}`));
   const raised = r.signals.filter((s) => s.points > 0).sort((a, b) => b.points - a.points);
   const quiet = r.signals.filter((s) => s.points <= 0);
   const why = add(el("div", "section"), el("h2", "", "Riski artıranlar"));
@@ -1074,12 +1131,12 @@ function renderRisk(r, body) {
     const part = add(el("div", "section"), el("h2", "", "Bu değişiklikle gelen sorunlar"));
     for (const f of fresh.slice(0, 8)) {
       part.appendChild(add(el("div", "finding"), el("span", `sev ${f.severity}`, SEVERITY[f.severity] || f.severity),
-        add(el("div"), el("h3", "", f.title), el("div", "where", f.line ? `${f.file}:${f.line}` : f.file)), el("span", "muted", f.new ? "Yeni" : "Kötüleşti")));
+        add(el("div"), el("h3", "", f.title), raw("div", "where", f.line ? `${f.file}:${f.line}` : f.file)), el("span", "muted", f.new ? "Yeni" : "Kötüleşti")));
     }
     if (fresh.length > 8) part.appendChild(el("p", "muted", `${fresh.length - 8} sorun daha var.`));
     body.appendChild(part);
   }
-  body.appendChild(add(el("details", "section"), el("summary", "muted", "PR yorumu olarak kopyalanacak metin"), el("pre", "", r.markdown)));
+  body.appendChild(add(el("details", "section"), el("summary", "muted", "PR yorumu olarak kopyalanacak metin"), raw("pre", "", r.markdown)));
 }
 
 /* --- spending ----------------------------------------------------------------------------------- */
@@ -1110,7 +1167,7 @@ async function loadSpend() {
   if (!costs.total_usd) return;
   const names = { tokenwise: "Değişiklik", plan: "Plan", chat: "Sohbet", review: "Kontrol" };
   body.appendChild(spendRows("Neye harcandı", Object.entries(costs.by_method).filter(([, v]) => v).map(([k, v]) => [names[k] || k, v])));
-  body.appendChild(spendRows("Günlere göre", costs.by_day.map((d) => [new Date(d.day + "T12:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long" }), d.cost_usd])));
+  body.appendChild(spendRows("Günlere göre", costs.by_day.map((d) => [new Date(d.day + "T12:00").toLocaleDateString(locale(), { day: "numeric", month: "long" }), d.cost_usd])));
 }
 
 /* --- composer -------------------------------------------------------------------------------------- */
@@ -1127,7 +1184,7 @@ function setIntent(next) {
   intent = next;
   for (const b of $("intent").children) b.setAttribute("aria-pressed", b.dataset.intent === next);
   $("intent").hidden = next === "refine";
-  $("input").placeholder = PLACEHOLDER[next];
+  $("input").placeholder = tr(PLACEHOLDER[next]);
 }
 
 function grow() {
@@ -1146,23 +1203,23 @@ function estimateSoon() {
     try {
       const e = await api(P("/estimate"), { request: text, files: picked });
       if ($("input").value !== text) return;
-      $("estimate").textContent = e.est_usd ? `Okuma maliyeti yaklaşık ${usd(e.est_usd)}` : "Yerel model, ücretsiz";
-      $("estimate").title = `Yaklaşık ${e.input_tokens.toLocaleString("tr-TR")} token okunacak. Modelin yazacağı cevap bu tahmine dahil değil.`;
+      $("estimate").textContent = tr(e.est_usd ? `Okuma maliyeti yaklaşık ${usd(e.est_usd)}` : "Yerel model, ücretsiz");
+      $("estimate").title = tr(`Yaklaşık ${e.input_tokens.toLocaleString(locale())} token okunacak. Modelin yazacağı cevap bu tahmine dahil değil.`);
     } catch { /* an estimate is only a convenience */ }
   }, 700);
 }
 
 function pickHint(text) {
   $("pick-hint").hidden = !text;
-  $("pick-hint").textContent = text;
+  $("pick-hint").textContent = tr(text);
 }
 
 function renderChips() {
   $("chips").replaceChildren();
   for (const f of picked) {
     const x = button("×", () => { picked = picked.filter((p) => p !== f); renderChips(); estimateSoon(); });
-    x.setAttribute("aria-label", `${f} dosyasını çıkar`);
-    $("chips").appendChild(add(el("span", "chip", f), x));
+    x.setAttribute("aria-label", tr(`${f} dosyasını çıkar`));
+    $("chips").appendChild(add(raw("span", "chip", f), x));
   }
 }
 
@@ -1215,7 +1272,8 @@ async function refresh() {
   const plans = await api(P("/plans"));
   $("plans-wrap").hidden = !plans.length;
   $("plans").replaceChildren(...plans.map((p) => {
-    const b = button(`${p.done}/${p.total}  ${p.goal}`, () => openPlan(p.id));
+    const b = button("", () => openPlan(p.id));
+    b.textContent = `${p.done}/${p.total}  ${p.goal}`;
     b.title = p.goal;
     return b;
   }));
@@ -1229,7 +1287,7 @@ function loadFailed(e) {
 
 async function loadProjects() {
   const list = await api("/api/projects");
-  $("project").replaceChildren(...list.map((p) => { const o = el("option", "", p.name); o.value = p.id; o.title = p.root; return o; }));
+  $("project").replaceChildren(...list.map((p) => { const o = raw("option", "", p.name); o.value = p.id; o.title = p.root; return o; }));
   const first = list.find((p) => p.id === store.get("tw-project")) || list[0];
   if (!first) throw new Error("Bu sunucuda proje yok. tokenwise serve --root <klasör> ile başlat.");
   $("project").value = first.id;
@@ -1261,13 +1319,13 @@ $("options-btn").onclick = () => {
 let undoArmed = null;
 $("undo").onclick = () => {  // two clicks, because it changes files
   if (!undoArmed) {
-    $("undo").textContent = "Emin misin? Geri almak için tekrar bas";
-    undoArmed = setTimeout(() => { undoArmed = null; $("undo").textContent = "Son değişikliği geri al"; }, 5000);
+    $("undo").textContent = tr("Emin misin? Geri almak için tekrar bas");
+    undoArmed = setTimeout(() => { undoArmed = null; $("undo").textContent = tr("Son değişikliği geri al"); }, 5000);
     return;
   }
   clearTimeout(undoArmed);
   undoArmed = null;
-  $("undo").textContent = "Son değişikliği geri al";
+  $("undo").textContent = tr("Son değişikliği geri al");
   undoLast((cls, text) => addAssistant(false).appendChild(el("div", cls, text)));
 };
 $("speak").onchange = () => { speakReplies = $("speak").checked; };
@@ -1276,9 +1334,9 @@ if (Rec) {
   $("mic").hidden = false;
   $("mic").onclick = () => {
     const r = new Rec();
-    r.lang = "tr-TR";
-    r.onstart = () => { $("mic").textContent = "Dinliyorum…"; };
-    r.onend = () => { $("mic").textContent = "Sesle yaz"; };
+    r.lang = locale();
+    r.onstart = () => { $("mic").textContent = tr("Dinliyorum…"); };
+    r.onend = () => { $("mic").textContent = tr("Sesle yaz"); };
     r.onerror = () => hint("Ses alınamadı. Mikrofon iznini kontrol et.", "warn");
     r.onresult = (e) => {
       $("input").value = ($("input").value ? $("input").value + " " : "") + e.results[0][0].transcript;
@@ -1295,8 +1353,21 @@ $("input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
 });
 $("history").open = window.matchMedia("(min-width: 821px)").matches;
-setIntent("auto");
-loadProjects().catch(loadFailed);
+$("lang").onchange = () => { store.set("tw-lang", $("lang").value); location.reload(); };
+
+async function start() {
+  const wanted = store.get("tw-lang") || (navigator.language.toLowerCase().startsWith("tr") ? "tr" : "en");
+  if (wanted === "en") {
+    usePhrases(await (await fetch("/en.json")).json());
+    lang = "en";
+  }
+  $("lang").value = lang;
+  translatePage();
+  setIntent("auto");
+  await loadProjects();
+}
+
+start().catch(loadFailed);
 </script>
 </body>
 </html>

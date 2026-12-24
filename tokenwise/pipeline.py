@@ -148,7 +148,7 @@ def _run(request: str, settings: Settings, llm: LLM, model: str, files: list[str
         chosen = [f for f in dict.fromkeys(files) if f in all_files][: settings.max_files]
         focus: dict[str, list[str]] = {}
     else:
-        repo_map = build_map(settings, all_files)
+        repo_map = build_map(settings, all_files, request)
         chosen, selector_reply, focus = select_files(request, repo_map, settings, llm)
         result.replies.append(selector_reply)
         result.picked = list(chosen)

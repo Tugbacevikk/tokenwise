@@ -311,14 +311,14 @@ Her turda başarısız görevlerin değişikliklerine ve hata çıktılarına ba
 
 #### Üç küçük model yan yana (23 Aralık 2026)
 
-GitHub'ın makinelerinde, 11 görev, her model için üç tekrar. "Önce" ve "sonra", bu ölçümün ortaya çıkardığı hataların düzeltilmesinden önceki ve sonraki haldir:
+GitHub'ın makinelerinde, her görev ve model için üç tekrar. "Bilinen" görevler projenin kendi görevleri, tokenwise onlardaki hatalara bakılarak düzeltildi. "Görülmemiş" görevler başkalarının projelerinden ve sonuçlar görülmeden kilitlendi:
 
-| Model | Önce çözülen | Sonra çözülen |
-| --- | ---: | ---: |
-| qwen2.5-coder:1.5b | 0/33 | 3/33 |
-| qwen2.5-coder:3b | 9/33 | 14/33 |
-| qwen2.5-coder:7b | 4/33 | **21/33** |
-| Merdiven (küçükten başla, olmazsa yükselt) | 9/33 | 18/33 |
+| Model | 11 bilinen, 1.0.0 | 11 bilinen, 1.1.0 | 7 görülmemiş, 1.0.0 | 7 görülmemiş, 1.1.0 |
+| --- | ---: | ---: | ---: | ---: |
+| qwen2.5-coder:1.5b | 3/33 | 3/33 | 0/21 | 0/21 |
+| qwen2.5-coder:3b | 14/33 | 18/33 | 2/21 | 0/21 |
+| qwen2.5-coder:7b | 21/33 | **22/33** | 6/21 | 6/21 |
+| Merdiven (küçükten başla, olmazsa yükselt) | 18/33 | 18/33 | 3/21 | **9/21** |
 
 Görev görev döküm ve sınırları: [docs/verification.md](docs/verification.md#5-gerçek-modellerle-ölçüm).
 
@@ -328,7 +328,7 @@ Görev görev döküm ve sınırları: [docs/verification.md](docs/verification.
 
 | Toplam (20 görev) | Baseline | tokenwise | Değişim |
 | --- | ---: | ---: | ---: |
-| Giriş tokeni | 1.763.113 | 95.374 | −95% |
+| Giriş tokeni | 1.763.113 | 97.692 | −94% |
 | Çıkış tokeni | 70.837 | 1.903 | −97% |
 | Maliyet ($) | 4,23 | 0,13 | −97% |
 
@@ -448,7 +448,7 @@ Adres `http://127.0.0.1:8765` olur ve yalnızca bu bilgisayardan erişilir. Sayf
 - **Yayın riski:** çalıştığın değişiklikleri ana dalla karşılaştırır, kontrol listesi verir. Model kullanmaz.
 - **Harcama:** son 7 günün tutarı, neye ve hangi gün harcandığı.
 
-Model bağlı değilse sayfa bunu açılışta söyler ve kurulum komutlarını gösterir. Model seçimi, dosya ekleme ve yan yana fark **Seçenekler** altındadır.
+Model bağlı değilse sayfa bunu açılışta söyler ve kurulum komutlarını gösterir. Model seçimi, dosya ekleme ve yan yana fark **Seçenekler** altındadır. Sayfa tarayıcı Türkçe değilse İngilizce açılır; dil sol alttan değiştirilir.
 
 Başka bir adresten erişmek istersen (`--host 0.0.0.0`) `--token` vermek zorunludur; sayfa bu anahtarı her istekte gönderir.
 
@@ -507,8 +507,9 @@ paketin üst düzey adlarına (fonksiyon, tür, sınıf) bakar. Bu dillerde dön
 Go döngüye zaten izin vermez, Java'da sınıfların birbirini kullanması olağandır.
 JS/TS içe aktarmaları sözdizimi ağacından okunur: yorum ya da metin içindeki `import`
 sayılmaz, fonksiyon içindeki `require()` döngü oluşturmaz. `tsconfig.json`'daki `paths`
-kısaltmaları (`@/lib/http`) izlenir. Güvenlik kuralları yalnızca aynı fonksiyonun içini görür:
-sorgu bir fonksiyonda kurulup başka birinde çalıştırılıyorsa bulunmaz.
+kısaltmaları (`@/lib/http`) izlenir. Güvenlik kuralları aynı fonksiyonun içini görür. SQL
+için bir adım ileri gidilir: sorgu aynı dosyadaki başka bir fonksiyona verilip orada
+çalıştırılıyorsa da bulunur. Dosyalar arası takip yoktur.
 - **Konteynerde kontrol:** `tokenwise.toml` dosyasına `sandbox = "docker"` yazılırsa test
   komutu ağı kapalı, sistemi salt okunur ve CPU/bellek sınırlı bir konteynerde çalışır.
   Docker yoksa kontrol "başarısız" değil "atlandı" sayılır.

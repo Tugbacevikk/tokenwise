@@ -217,6 +217,11 @@ def create_app(roots, llm_factory=None, token: str = "") -> FastAPI:
     def index() -> FileResponse:
         return FileResponse(STATIC_PAGE)
 
+    @app.get("/en.json")
+    def english() -> FileResponse:
+        """The page's phrasebook: Turkish text -> English."""
+        return FileResponse(STATIC_PAGE.with_name("en.json"), media_type="application/json")
+
     @app.get("/api/projects")
     def list_projects() -> list[dict]:
         return [{"id": p.id, "name": p.root.name, "root": str(p.root)} for p in projects.values()]

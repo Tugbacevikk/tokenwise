@@ -3,6 +3,30 @@
 Version numbers follow `major.minor.patch`: a bug fix bumps patch, a new feature bumps minor,
 a change that breaks existing use bumps major.
 
+## 1.1.0 — unreleased
+
+- Measured against 1.0.0 with small local models: on seven unseen tasks the ladder went from 3/21
+  to 9/21 and qwen2.5-coder:7b stayed at 6/21; on the 11 known tasks little changed (18/33 to
+  18/33 and 21/33 to 22/33). Few tasks: a direction, not a proof.
+- An answer whose last block ends with ======= instead of >>>>>>> REPLACE is accepted. A model
+  that never stops writing fails its own benchmark run instead of ending the benchmark.
+- An edit that applies but misses the request no longer counts as success: only comments, imports
+  or type hints changed, a new name the request gives was never written, or a method that is
+  still called was deleted. The model is asked again, then the stronger one.
+- More broken changes are caught before you see them, in every language: marker lines left in the
+  code, most of a file gone, JavaScript/TypeScript/Go/Java that no longer parses, `self.x` that
+  the class never sets. On 2,375 file changes people had accepted in Django, Nest, Gin and Gson
+  these checks objected to three.
+- New files are created even when the model fills in the SEARCH part. A file that is too large to
+  add no longer ends the request.
+- Projects too large for more than file paths in the map: the files that match the request keep
+  their functions and classes. In the history of Django and Nest, 88% and 89% of the files a
+  commit changed are now shown in detail (none were before).
+- The web page speaks English and Turkish; models answer in the language they are asked in.
+- SQL injection: a query built in one function and run by another in the same file is found.
+- Eight tasks on other people's projects, written before any model saw them (`benchmark/unseen`).
+- The release workflow no longer fails when the GitHub release was made by hand.
+
 ## 1.0.0 — 2026-11-26
 
 First release.

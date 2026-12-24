@@ -42,7 +42,7 @@ def test_fine_changes_pass(tmp_path):
     assert (
         problems(tmp_path, [ch("broken.py", "def (:\n", "def (:\n  x\n")], []) == []
     )  # was already broken
-    assert problems(tmp_path, [ch("a.js", "x", "{{{")], []) == []  # only Python is checked
+    assert problems(tmp_path, [ch("a.php", "x", "{{{")], []) == []  # only Python is checked
 
 
 def test_propose_sends_guard_problems_back(tmp_path, fake):

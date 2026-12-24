@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import typer
@@ -12,7 +13,7 @@ from . import cli as base
 from .cli import _fail, app, console
 from .config import load_settings
 from .ledger import Ledger, ledger_path
-from .llm import ConfigError, ContextTooLongError, LLMError
+from .llm import ConfigError, ContextTooLongError, LLMError, NoAnswerInTimeError
 from .pipeline import Result
 from .pricing import format_usd
 
@@ -41,12 +42,18 @@ def _measure(label: str, task, method: str, settings, llm, checks_dir: Path, mod
     """One run, printed. A server that is down ends the whole benchmark."""
     from .benchmark import Outcome, run_task
 
+    start = time.perf_counter()
     with console.status(f"{label}..."):
         try:
             outcome = run_task(task, method, settings, llm, checks_dir, model, number)
         except ContextTooLongError as exc:  # this task is too big; the others may fit
             failed = Result(request=task.request, error=f"context too long: {exc}")
             outcome = Outcome(task, method, failed, False if task.check else None, 0.0,
+                              run=number)  # fmt: skip
+        except NoAnswerInTimeError as exc:  # a model that never stops writing: this run failed
+            failed = Result(request=task.request, error=str(exc))
+            seconds = time.perf_counter() - start
+            outcome = Outcome(task, method, failed, False if task.check else None, seconds,
                               run=number)  # fmt: skip
         except LLMError as exc:  # server down, unknown model: every task would fail
             _fail(f"{label}: {exc}")
