@@ -584,16 +584,21 @@ async function checkSetup() {
   const s = await api(P("/setup"));
   ready = s.ready;
   const box = $("setup");
-  box.hidden = ready;
+  box.hidden = !s.message;
   box.replaceChildren();
-  if (ready) return true;
+  if (!s.message) return ready;
   const panel = el("div", "setup");
-  add(panel, el("h2", "", s.message),
-    el("p", "", "Proje sağlığı ve yayın riski modelsiz de çalışır. Değişiklik, açıklama ve plan için bir model gerekir."));
+  add(panel, el("h2", "", s.message));
+  if (!ready) add(panel, el("p", "", "Proje sağlığı ve yayın riski modelsiz de çalışır. Değişiklik, açıklama ve plan için bir model gerekir."));
   for (const o of s.options) {
     const part = add(el("div", "option"), el("h3", "", o.title), el("div", "", o.text));
     for (const c of o.commands) part.appendChild(command(c));
     panel.appendChild(part);
+  }
+  box.appendChild(panel);
+  if (ready) {
+    add(panel, add(el("div", "btns"), button("Yine de bununla devam et", () => { box.hidden = true; })));
+    return true;
   }
   const again = button("Tekrar kontrol et", async () => {
     again.disabled = true;
@@ -604,7 +609,6 @@ async function checkSetup() {
     } catch (e) { hint(e.message, "err"); again.disabled = false; again.textContent = tr("Tekrar kontrol et"); }
   }, true);
   add(panel, add(el("div", "btns"), again));
-  box.appendChild(panel);
   return false;
 }
 

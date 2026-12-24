@@ -12,7 +12,7 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .analyzers import CATEGORIES, Finding, analyze
 from .config import Settings
@@ -399,6 +399,12 @@ _TASKS = {
     " bir alternatifle değiştir.",
     "unsafe-html": "{file} satır {line} civarında HTML'e hesaplanan değer yazılmasını güvenli"
     " hale getir: düz metin için textContent kullan, HTML gerekiyorsa değeri temizle.",
+    "unsafe-html.php": "{file} satır {line} civarında sayfaya yazılan istek değerini"
+    " htmlspecialchars() ile kaçışla. Davranışı koru.",
+    "unsafe-include": "{file} satır {line} civarındaki include'u, istekten gelen değer yerine izin"
+    " verilen dosya adlarının listesinden seçilecek hale getir.",
+    "shell-command.php": "{file} satır {line} civarındaki komutta her değeri escapeshellarg() ile"
+    " geçir ya da komutu PHP'nin kendi fonksiyonlarıyla değiştir. Davranışı koru.",
     "unsafe-yaml": "{file} satır {line} civarındaki yaml.load çağrısını yaml.safe_load ile"
     " değiştir.",
     "unsafe-deserialize": "{file} satır {line} civarındaki güvensiz deserializasyonu güvenli bir"
@@ -421,7 +427,9 @@ PLAN_RULES = {"large-file", "import-cycle", "todo-density"}  # better as a plan 
 def task_for(finding: dict) -> dict:
     """What to ask the coding agent for this finding: a request, its files and the intent."""
     data = finding.get("data") or {}
-    template = _TASKS.get(finding["rule"], "{file}: {title}. Bunu düzelt.")
+    rule = finding["rule"]
+    own = _TASKS.get(rule + PurePosixPath(finding["file"]).suffix)  # advice for this language
+    template = own or _TASKS.get(rule, "{file}: {title}. Bunu düzelt.")
     request = template.format(
         file=finding["file"],
         line=finding.get("line", 0),

@@ -8,6 +8,7 @@ from typing import Any
 
 from ..config import CONFIG_FILE, Settings
 from ..llm import ConfigError, LLMError, make_backend
+from ..router import too_small
 from .messages import turkish_error
 
 LOCAL_MODEL = "qwen2.5-coder:7b"
@@ -38,7 +39,8 @@ def _key_option(settings: Settings, key: str) -> dict:
 
 
 def check_setup(settings: Settings) -> dict:
-    """{ready, provider, message, options}. Options are the ways out, simplest first."""
+    """{ready, provider, message, options}. Options are the ways out, simplest first. A message
+    with ready=True is a warning: it works, but not well."""
     state = {"ready": True, "provider": settings.provider, "message": "", "options": []}
 
     def problem(message: str, *options: dict) -> dict:
@@ -63,6 +65,13 @@ def check_setup(settings: Settings) -> dict:
     except Exception as exc:  # a timeout, or an answer that is not the expected JSON
         return problem(f"Model sunucusu beklenen cevabı vermedi: {exc}")
     missing = [m for m in settings.models if m not in available and f"{m}:latest" not in available]
+    if not missing and all(too_small(m) for m in settings.models):
+        change = _option("Daha büyük bir model kullan", f"Modeli indir, sonra {CONFIG_FILE} içinde "
+                         f'models = ["{LOCAL_MODEL}"] yaz. Yaklaşık 5 GB bellek ister.',
+                         *([f"ollama pull {LOCAL_MODEL}"] if settings.provider == "ollama" else
+                           []))  # fmt: skip
+        return {**state, "options": [change], "message": f"{', '.join(settings.models)} kod "
+                "değiştirmek için küçük; önerilerinin çoğu yanlış çıkar."}  # fmt: skip
     if not missing:
         return state
     if settings.provider != "ollama":

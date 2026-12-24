@@ -157,20 +157,20 @@ def tree_findings(path: str, source: str, runners: Runners | None = None) -> lis
         security_hits(path, source) + shared_hits(path, source, runners), key=lambda h: h.line
     )
     defs = definitions(path, source) if hits else []
-    for hit in hits:
-        found.append(
-            Finding(
-                hit.rule,
-                "security",
-                "medium",
-                path,
-                hit.title,
-                hit.detail,
-                hit.line,
-                f"{hit.call}@{enclosing(defs, hit.line)}",
-            )
-        )
+    found += [_hit_finding(path, hit, enclosing(defs, hit.line)) for hit in hits]
     return found
+
+
+def _hit_finding(path: str, hit, function: str) -> Finding:
+    return Finding(hit.rule, "security", "medium", path, hit.title, hit.detail, hit.line,
+                   f"{hit.call}@{function}")  # fmt: skip
+
+
+def php_findings(path: str, source: str) -> list[Finding]:
+    """Security only. Nothing when tree-sitter-php is not installed."""
+    from .php_security import security_hits
+
+    return [_hit_finding(path, hit, function) for hit, function in security_hits(source)]
 
 
 _MAY_RUN_SQL = re.compile(
@@ -218,6 +218,8 @@ def code_findings(path: str, source: str, runners: Runners | None = None) -> lis
     file's part of `imported_runners`."""
     if path.endswith(".py"):
         found = python_findings(path, source, runners)
+    elif path.endswith(".php"):
+        found = php_findings(path, source)
     elif language_for(path) is not None:
         found = tree_findings(path, source, runners)
     else:

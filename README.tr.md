@@ -489,18 +489,18 @@ tokenwise scan --tools ruff,bandit,coverage   # dış araçların bulgularını 
 
 Dil desteği (Tree-sitter kuruluyken):
 
-| | Python | JS/TS | Go | Java |
-|---|---|---|---|---|
-| Karmaşıklık ve uzunluk bulguları | ✓ | ✓ | ✓ | ✓ |
-| Kabuk komutu (`sh -c`, `Runtime.exec`, `child_process.exec`) | ✓ | ✓ | ✓ | ✓ |
-| Metni kod olarak çalıştırma (`eval`) | ✓ | ✓ | – | – |
-| SQL'e değer yapıştırma | ✓ | ✓ | ✓ | ✓ |
-| HTML'e hesaplanan değer yazma (XSS) | – | ✓ | ✓ | – |
-| Kapatılmış sertifika denetimi | – | ✓ | ✓ | – |
-| Güvensiz nesne okuma (pickle, ObjectInputStream) | ✓ | – | – | ✓ |
-| İçe aktarma grafiği (test yok, etki alanı) | ✓ | ✓ | ✓ | ✓ |
-| İçe aktarma döngüsü bulgusu | ✓ | ✓ | – | – |
-| Değişen fonksiyonun çağıranları | ✓ | ✓ | ✓ | ✓ |
+| | Python | JS/TS | Go | Java | PHP |
+|---|---|---|---|---|---|
+| Karmaşıklık ve uzunluk bulguları | ✓ | ✓ | ✓ | ✓ | – |
+| Kabuk komutu (`sh -c`, `Runtime.exec`, `child_process.exec`) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Metni kod olarak çalıştırma (`eval`) | ✓ | ✓ | – | – | ✓ |
+| SQL'e değer yapıştırma | ✓ | ✓ | ✓ | ✓ | ✓ |
+| HTML'e hesaplanan değer yazma (XSS) | – | ✓ | ✓ | – | ✓ |
+| Kapatılmış sertifika denetimi | – | ✓ | ✓ | – | – |
+| Güvensiz nesne okuma (pickle, ObjectInputStream, unserialize) | ✓ | – | – | ✓ | ✓ |
+| İçe aktarma grafiği (test yok, etki alanı) | ✓ | ✓ | ✓ | ✓ | – |
+| İçe aktarma döngüsü bulgusu | ✓ | ✓ | – | – | – |
+| Değişen fonksiyonun çağıranları | ✓ | ✓ | ✓ | ✓ | – |
 
 Go ve Java'da aynı paketteki dosyalar birbirini içe aktarmadan kullanır; bu yüzden grafik
 paketin üst düzey adlarına (fonksiyon, tür, sınıf) bakar. Bu dillerde döngü bulgusu yoktur:

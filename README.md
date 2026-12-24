@@ -71,20 +71,20 @@ Set `budget_usd_week` or `max_usd_per_request` in `tokenwise.toml` to put a ceil
 
 `scan` and `risk` never call a model, so they are free and give the same answer every time.
 
-| | Python | JS/TS | Go | Java |
-| --- | :---: | :---: | :---: | :---: |
-| Complex and long functions | ✓ | ✓ | ✓ | ✓ |
-| Missing tests, reach of a change, callers of a function | ✓ | ✓ | ✓ | ✓ |
-| Commands run through a shell | ✓ | ✓ | ✓ | ✓ |
-| Text run as code | ✓ | ✓ | – | – |
-| Values pasted into SQL | ✓ | ✓ | ✓ | ✓ |
-| Computed HTML (XSS) | – | ✓ | ✓ | – |
-| Certificate checks turned off | – | ✓ | ✓ | – |
-| Unsafe deserialization | ✓ | – | – | ✓ |
-| Import cycles | ✓ | ✓ | – | – |
+| | Python | JS/TS | Go | Java | PHP |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Complex and long functions | ✓ | ✓ | ✓ | ✓ | – |
+| Missing tests, reach of a change, callers of a function | ✓ | ✓ | ✓ | ✓ | – |
+| Commands run through a shell | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Text run as code | ✓ | ✓ | – | – | ✓ |
+| Values pasted into SQL | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Computed HTML (XSS) | – | ✓ | ✓ | – | ✓ |
+| Certificate checks turned off | – | ✓ | ✓ | – | – |
+| Unsafe deserialization | ✓ | – | – | ✓ | ✓ |
+| Import cycles | ✓ | ✓ | – | – | – |
 
 The security rules look inside one function at a time; SQL is also followed one step, into a
-function of the same file or of a file it imports. They point at places worth reading;
+function of the same file or of a file it imports (PHP: the same file only). They point at places worth reading;
 they do not replace a security review. The risk score is a hint built from the project's own
 structure and history: on 10 open source projects its mean AUC was 0.68, where 0.5 is a coin
 toss.

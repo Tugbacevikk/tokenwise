@@ -27,7 +27,8 @@ def covered(text: str) -> bool:
 
 def server_texts() -> list[str]:
     found = []
-    for name in ("analyzers", "js_security", "lang_security", "external", "release", "health", "web",
+    for name in ("analyzers", "js_security", "lang_security", "php_security", "cli_server",
+                 "server/doctor", "server/selftest", "external", "release", "health", "web",
                  "services/changes", "services/chat", "services/assistant", "services/records",
                  "services/setup", "services/messages"):  # fmt: skip
         tree = ast.parse((ROOT / f"{name}.py").read_text("utf-8"))

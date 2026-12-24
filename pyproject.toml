@@ -45,6 +45,7 @@ server = [
     "tree-sitter-typescript>=0.23",
     "tree-sitter-go>=0.23",
     "tree-sitter-java>=0.23",
+    "tree-sitter-php>=0.23",
 ]
 impact = [
     "tree-sitter>=0.23",
@@ -52,6 +53,7 @@ impact = [
     "tree-sitter-typescript>=0.23",
     "tree-sitter-go>=0.23",
     "tree-sitter-java>=0.23",
+    "tree-sitter-php>=0.23",
 ]
 dev = [
     "pytest>=8",
@@ -70,6 +72,7 @@ dev = [
     "tree-sitter-typescript>=0.23",
     "tree-sitter-go>=0.23",
     "tree-sitter-java>=0.23",
+    "tree-sitter-php>=0.23",
 ]
 
 [project.scripts]

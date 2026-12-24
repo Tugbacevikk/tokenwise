@@ -305,3 +305,37 @@ def test_the_page_speaks_english_to_everyone_else_and_can_be_switched(tmp_path):
         browser.close()
     server.should_exit = True
     assert not errors
+
+
+def test_a_too_small_model_is_a_warning_the_user_can_put_away(project, monkeypatch):
+    warning = {
+        "ready": True,
+        "provider": "ollama",
+        "message": "small:1.5b kod değiştirmek için küçük; önerilerinin çoğu yanlış çıkar.",
+        "options": [
+            {
+                "title": "Daha büyük bir model kullan",
+                "text": 'Modeli indir, sonra tokenwise.toml içinde models = ["qwen2.5-coder:7b"] '
+                "yaz. Yaklaşık 5 GB bellek ister.",
+                "commands": ["ollama pull qwen2.5-coder:7b"],
+            }
+        ],
+    }
+    server, url = start(create_app(project))
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            server.should_exit = True
+            pytest.skip(f"Chromium is not installed: {exc}")
+        page, errors = open_page(browser, url)
+        page.route("**/setup", lambda route: route.fulfill(json=warning))
+        page.reload()
+        page.wait_for_selector("#setup .setup")
+        text = page.inner_text("#setup")
+        assert "küçük" in text and "modelsiz" not in text
+        page.click("text=Yine de bununla devam et")
+        assert not page.is_visible("#setup")
+        browser.close()
+    server.should_exit = True
+    assert not errors
