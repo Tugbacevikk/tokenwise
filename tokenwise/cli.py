@@ -212,6 +212,10 @@ def ask(
     if as_json:
         _print_json(settings, run_id, result, spent)
     _show_result(result)
+    if result.left_out:
+        console.print(
+            f"[yellow]Left out, the model's edit did not fit:[/] {', '.join(result.left_out)}"
+        )
     if result.changes and result.check_passed is False:
         console.print(f"[red]Check failed:[/] {result.check}")
         console.print(result.check_output, markup=False, highlight=False)

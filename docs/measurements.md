@@ -1,5 +1,7 @@
 # Faz 1 ölçümü: 10 gerçek depo
 
+[English](en/measurements.md)
+
 Ölçüm tarihi 17 Kasım 2026. RepoDoctor ve ReleaseGuard 10 açık kaynak depoda çalıştırıldı.
 
 - Bulgu sayısı 1.537'den 394'e indi. Gürültünün kaynakları bulunup düzeltildi.
