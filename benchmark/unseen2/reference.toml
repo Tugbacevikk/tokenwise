@@ -1,0 +1,263 @@
+# One right answer per task, to prove that the checks can pass. Not shown to any model.
+
+[schedule-clear-count]
+targets = ["schedule/__init__.py"]
+edits = '''
+schedule/__init__.py
+<<<<<<< SEARCH
+    def clear(self, tag: Optional[Hashable] = None) -> None:
+=======
+    def clear(self, tag: Optional[Hashable] = None) -> int:
+>>>>>>> REPLACE
+schedule/__init__.py
+<<<<<<< SEARCH
+        if tag is None:
+            logger.debug("Deleting *all* jobs")
+=======
+        before = len(self.jobs)
+        if tag is None:
+            logger.debug("Deleting *all* jobs")
+>>>>>>> REPLACE
+schedule/__init__.py
+<<<<<<< SEARCH
+            self.jobs[:] = (job for job in self.jobs if tag not in job.tags)
+=======
+            self.jobs[:] = (job for job in self.jobs if tag not in job.tags)
+        return before - len(self.jobs)
+>>>>>>> REPLACE
+schedule/__init__.py
+<<<<<<< SEARCH
+def clear(tag: Optional[Hashable] = None) -> None:
+=======
+def clear(tag: Optional[Hashable] = None) -> int:
+>>>>>>> REPLACE
+schedule/__init__.py
+<<<<<<< SEARCH
+    default_scheduler.clear(tag)
+=======
+    return default_scheduler.clear(tag)
+>>>>>>> REPLACE
+'''
+
+[dotenv-get-key-default]
+targets = ["src/dotenv/main.py"]
+edits = '''
+src/dotenv/main.py
+<<<<<<< SEARCH
+    key_to_get: str,
+    encoding: Optional[str] = "utf-8",
+) -> Optional[str]:
+=======
+    key_to_get: str,
+    encoding: Optional[str] = "utf-8",
+    default: Optional[str] = None,
+) -> Optional[str]:
+>>>>>>> REPLACE
+src/dotenv/main.py
+<<<<<<< SEARCH
+    return DotEnv(dotenv_path, verbose=True, encoding=encoding).get(key_to_get)
+=======
+    env = DotEnv(dotenv_path, verbose=True, encoding=encoding)
+    value = env.get(key_to_get)
+    return value if key_to_get in env.dict() else default
+>>>>>>> REPLACE
+'''
+
+[tenacity-stop-below-one]
+targets = ["tenacity/stop.py"]
+edits = '''
+tenacity/stop.py
+<<<<<<< SEARCH
+        self.max_attempt_number = max_attempt_number
+=======
+        if max_attempt_number < 1:
+            raise ValueError("max_attempt_number must be at least 1")
+        self.max_attempt_number = max_attempt_number
+>>>>>>> REPLACE
+'''
+
+[tomli-loads-bytes]
+targets = ["src/tomli/_parser.py::loads"]
+edits = '''
+src/tomli/_parser.py
+<<<<<<< SEARCH
+def loads(__s: str, *, parse_float: ParseFloat = float) -> dict[str, Any]:
+=======
+def loads(__s: str | bytes, *, parse_float: ParseFloat = float) -> dict[str, Any]:
+>>>>>>> REPLACE
+src/tomli/_parser.py
+<<<<<<< SEARCH
+    try:
+        src = __s.replace("\r\n", "\n")
+=======
+    if isinstance(__s, bytes):
+        __s = __s.decode()
+    try:
+        src = __s.replace("\r\n", "\n")
+>>>>>>> REPLACE
+'''
+
+[semver-clean-non-string]
+targets = ["functions/clean.js"]
+edits = '''
+functions/clean.js
+<<<<<<< SEARCH
+const clean = (version, options) => {
+=======
+const clean = (version, options) => {
+  if (typeof version !== 'string') {
+    return null
+  }
+>>>>>>> REPLACE
+'''
+
+[minimist-numbers-off]
+targets = ["index.js"]
+edits = '''
+index.js
+<<<<<<< SEARCH
+		var value = !flags.strings[key] && isNumber(val)
+=======
+		var value = opts.numbers !== false && !flags.strings[key] && isNumber(val)
+>>>>>>> REPLACE
+index.js
+<<<<<<< SEARCH
+				argv._.push(flags.strings._ || !isNumber(arg) ? arg : Number(arg));
+=======
+				argv._.push(opts.numbers === false || flags.strings._ || !isNumber(arg) ? arg : Number(arg));
+>>>>>>> REPLACE
+'''
+
+[mitt-once]
+targets = ["src/index.ts"]
+edits = '''
+src/index.ts
+<<<<<<< SEARCH
+	off<Key extends keyof Events>(
+		type: Key,
+=======
+	once<Key extends keyof Events>(type: Key, handler: Handler<Events[Key]>): void;
+
+	off<Key extends keyof Events>(
+		type: Key,
+>>>>>>> REPLACE
+src/index.ts
+<<<<<<< SEARCH
+		/**
+		 * Remove an event handler for the given type.
+=======
+		/**
+		 * Register an event handler that is removed after its first event.
+		 */
+		once<Key extends keyof Events>(type: Key, handler: Handler<Events[Key]>) {
+			const first = (event: Events[Key]) => {
+				this.off(type, first);
+				handler(event);
+			};
+			this.on(type, first);
+		},
+
+		/**
+		 * Remove an event handler for the given type.
+>>>>>>> REPLACE
+'''
+
+[dequal-invalid-dates]
+targets = ["src/index.js", "src/lite.js"]
+edits = '''
+src/index.js
+<<<<<<< SEARCH
+		if (ctor === Date) return foo.getTime() === bar.getTime();
+=======
+		if (ctor === Date) return dequal(foo.getTime(), bar.getTime());
+>>>>>>> REPLACE
+src/lite.js
+<<<<<<< SEARCH
+		if (ctor === Date) return foo.getTime() === bar.getTime();
+=======
+		if (ctor === Date) return dequal(foo.getTime(), bar.getTime());
+>>>>>>> REPLACE
+'''
+
+[gohumanize-leading-space]
+targets = ["bytes.go"]
+edits = '''
+bytes.go
+<<<<<<< SEARCH
+	lastDigit := 0
+	hasComma := false
+=======
+	s = strings.TrimLeft(s, " ")
+	lastDigit := 0
+	hasComma := false
+>>>>>>> REPLACE
+'''
+
+[uuid-contains]
+targets = ["uuid.go"]
+edits = '''
+uuid.go
+<<<<<<< SEARCH
+// Strings returns a string slice containing the string form of each UUID in uuids.
+=======
+// Contains reports whether id is in uuids.
+func (uuids UUIDs) Contains(id UUID) bool {
+	for _, uuid := range uuids {
+		if uuid == id {
+			return true
+		}
+	}
+	return false
+}
+
+// Strings returns a string slice containing the string form of each UUID in uuids.
+>>>>>>> REPLACE
+'''
+
+[cast-yes-no]
+targets = ["basic.go"]
+edits = '''
+basic.go
+<<<<<<< SEARCH
+		return strconv.ParseBool(b)
+=======
+		switch strings.ToLower(b) {
+		case "yes", "on":
+			return true, nil
+		case "no", "off":
+			return false, nil
+		}
+		return strconv.ParseBool(b)
+>>>>>>> REPLACE
+basic.go
+<<<<<<< SEARCH
+	"strconv"
+=======
+	"strconv"
+	"strings"
+>>>>>>> REPLACE
+'''
+
+[cli-remove-option]
+targets = ["src/main/java/org/apache/commons/cli/Options.java"]
+edits = '''
+src/main/java/org/apache/commons/cli/Options.java
+<<<<<<< SEARCH
+    public boolean hasLongOption(final String opt) {
+=======
+    public boolean removeOption(final String opt) {
+        final Option option = getOption(opt);
+        if (option == null) {
+            return false;
+        }
+        shortOpts.remove(option.getKey());
+        longOpts.remove(option.getLongOpt());
+        requiredOpts.remove(option.getKey());
+        optionGroups.remove(option.getKey());
+        return true;
+    }
+
+    /** Tests whether there is an option with this long name. */
+    public boolean hasLongOption(final String opt) {
+>>>>>>> REPLACE
+'''
