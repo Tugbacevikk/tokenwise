@@ -3,6 +3,17 @@
 Version numbers follow `major.minor.patch`: a bug fix bumps patch, a new feature bumps minor,
 a change that breaks existing use bumps major.
 
+## 1.2.1 — unreleased
+
+Found by scanning 28 of the author's own projects:
+
+- Passwords inside an address (`mongodb+srv://user:...@host`) and piped to `sudo -S` are found. The
+  usual ones of a development machine (`postgres:postgres`, `@localhost`) are left alone.
+- No longer reported: `model.eval()` on the result of a call (PyTorch), a shell command that is
+  always the same text, SQL with a table name from the program's own constants or model classes,
+  and HTML that is fixed, chosen between fixed texts, or put back as it was.
+- `tokenwise scan` says so when there is no file it can read, instead of a score of 100.
+
 ## 1.2.0 — 2026-12-24
 
 - Measured against 1.1.0 with small local models: on 23 known tasks the ladder went from 36/69 to

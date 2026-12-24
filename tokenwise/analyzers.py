@@ -32,6 +32,16 @@ _SECRETS = (
     ("private-key", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
     ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
     ("anthropic-key", re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20,}\b")),
+    # a password inside an address; the usual ones of a development machine are left alone
+    (
+        "url-password",
+        re.compile(
+            r"""\b[a-z][a-z0-9+.\-]*://[^\s:/@'"{}$]+:(?!(?:postgres|password|root|admin|guest|user"""
+            r"""|test|sifre|parola|pass)@)[^\s@/'"{}$]{4,}@(?!localhost|127\.|\[::1\]|0\.0\.0\.0"""
+            r"""|db[:/]|postgres[:/]|redis[:/]|mongo[:/])[\w.\-]+"""
+        ),
+    ),
+    ("sudo-password", re.compile(r"""\becho\s+['"]?[^\s|'"{}$]+['"]?\s*\|\s*sudo\s+-S\b""")),
     (
         "hardcoded-secret",
         re.compile(
@@ -103,8 +113,8 @@ def _call_name(node: ast.Call) -> str:
     while isinstance(func, ast.Attribute):
         parts.append(func.attr)
         func = func.value
-    if isinstance(func, ast.Name):
-        parts.append(func.id)
+    # `load(x).eval()` is a method of whatever load gives (PyTorch), not the function eval
+    parts.append(func.id if isinstance(func, ast.Name) else "?")
     return ".".join(reversed(parts))
 
 
@@ -221,6 +231,10 @@ def code_findings(path: str, source: str, runners: Runners | None = None) -> lis
     return found
 
 
+def _is_text(node: ast.expr) -> bool:
+    return isinstance(node, ast.Constant) and isinstance(node.value, str)
+
+
 def _risky_call(node: ast.Call) -> tuple[str, str]:
     """(rule, title), or two empty texts."""
     call = _call_name(node)
@@ -230,6 +244,8 @@ def _risky_call(node: ast.Call) -> tuple[str, str]:
         return "unsafe-deserialize", f"{call}() güvenilmeyen veride tehlikeli"
     if call == "yaml.load" and not any(k.arg == "Loader" for k in node.keywords):
         return "unsafe-yaml", "yaml.load Loader olmadan çağrılıyor"
+    if node.args and _is_text(node.args[0]):
+        return "", ""  # always the same command: nothing from outside can get into it
     shell = (
         call in ("os.system", "os.popen")
         or call.startswith("subprocess.")

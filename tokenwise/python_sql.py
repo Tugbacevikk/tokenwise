@@ -18,7 +18,8 @@ from .sql_flow import Pass, Runners, runners
 _SQL_START = re.compile(r"^\W*(select|insert\s+into|update|delete\s+from|merge\s+into)\s", re.I)
 _RUNS_SQL = {"execute", "executemany", "executescript", "raw", "read_sql", "read_sql_query",
              "exec_driver_sql", "text", "fetch", "fetchrow", "fetchval", "mogrify"}  # fmt: skip
-_CONSTANT = re.compile(r"^_*[A-Z][A-Z0-9_]*$")
+# the last two: the table of a model class
+_CONSTANT = re.compile(r"^(?:_*[A-Z][A-Z0-9_]*|__tablename__|db_table)$")
 _QUOTES = re.compile(r"(?i)quot|escap|ident|placeholder|sanit")
 _REVIEWED = re.compile(r"#\s*(noqa: ?.*\bS608\b|nosec\b)")  # someone looked at this query
 _NUMBER = {"int", "float", "len", "round", "abs", "bool"}
@@ -44,6 +45,8 @@ class _Scope:
                 target, value = item.targets[0], item.value
             elif isinstance(item, ast.AnnAssign | ast.AugAssign) and item.value is not None:
                 target, value = item.target, item.value
+            elif isinstance(item, ast.For | ast.AsyncFor):  # each one of fixed values is fixed
+                target, value = item.target, item.iter
             else:
                 continue
             if isinstance(target, ast.Name):

@@ -5,6 +5,7 @@ tree, so a regular expression's `.exec()` or a word in a comment is not mistaken
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from . import syntax
@@ -107,7 +108,7 @@ def _call_hit(node, modules: set[str], functions: dict[str, str]) -> Hit | None:
     return (
         _dynamic_code(func, args, line)
         or _shell(_process_call(node, modules, functions), args, line)
-        or _html_call(func, line)
+        or _html_call(func, args, line)
     )
 
 
@@ -131,13 +132,81 @@ def _shell(called: str, args, line: int) -> Hit | None:
     return None
 
 
-def _html_call(func, line: int) -> Hit | None:
+_CONSTANT = re.compile(r"^[A-Z][A-Z0-9_]*$")
+
+
+def _fixed_html(node, depth: int = 0) -> bool:
+    """The page's own markup: fixed text, a choice between fixed texts, a constant, or what
+    an element already held (`const old = b.innerHTML; ... b.innerHTML = old`)."""
+    if node is None or depth > 4:
+        return False
+    if syntax.string_value(node) is not None or node.type == "number":
+        return True
+    if node.type == "ternary_expression":
+        return all(_fixed_html(node.child_by_field_name(f), depth + 1)
+                   for f in ("consequence", "alternative"))  # fmt: skip
+    if (
+        node.type == "binary_expression"
+        and syntax.text(node.child_by_field_name("operator")) == "+"
+    ):
+        return all(_fixed_html(node.child_by_field_name(f), depth + 1) for f in ("left", "right"))
+    if node.type == "parenthesized_expression":
+        return all(_fixed_html(c, depth + 1) for c in node.named_children)
+    if node.type == "template_string":
+        return all(_fixed_html(c.named_children[0], depth + 1) for c in node.named_children
+                   if c.type == "template_substitution" and c.named_children)  # fmt: skip
+    if node.type == "member_expression":
+        return syntax.text(node.child_by_field_name("property")) in _HTML_PROPERTIES
+    if node.type == "identifier":
+        values = _given(node)
+        if not values:
+            return bool(_CONSTANT.match(syntax.text(node)))
+        return all(_fixed_html(v, depth + 1) for v in values)
+    return False
+
+
+def _given(name) -> list:
+    """Every value the variable gets in the nearest block around it that declares it. Empty
+    when there is none (a parameter, an import) or one gets it in another way than `=`."""
+    wanted, scope = syntax.text(name), name.parent
+    while scope is not None:
+        if scope.type in ("statement_block", "program"):
+            values, declared = [], False
+            for node in syntax.walk(scope):
+                if node.type == "variable_declarator":
+                    if syntax.text(node.child_by_field_name("name")) == wanted:
+                        declared = True
+                        if node.child_by_field_name("value") is not None:
+                            values.append(node.child_by_field_name("value"))
+                elif node.type in ("assignment_expression", "augmented_assignment_expression"):
+                    if syntax.text(node.child_by_field_name("left")) == wanted:
+                        values.append(node.child_by_field_name("right"))
+            if declared:
+                return values
+        elif scope.type in _FUNCTIONS and _is_parameter(scope, wanted):
+            return [None]
+        scope = scope.parent
+    return []
+
+
+_FUNCTIONS = {"function_declaration", "function_expression", "arrow_function", "method_definition",
+              "function", "generator_function_declaration"}  # fmt: skip
+
+
+def _is_parameter(function, name: str) -> bool:
+    found = [function.child_by_field_name(f) for f in ("parameters", "parameter")]
+    return any(syntax.text(part) == name for node in found if node is not None
+               for part in [node, *syntax.walk(node)])  # fmt: skip
+
+
+def _html_call(func, args, line: int) -> Hit | None:
     if func is None or func.type != "member_expression":
         return None
     name = syntax.text(func)
     if name != "document.write":
         name = syntax.text(func.child_by_field_name("property"))
-    if name in ("insertAdjacentHTML", "document.write"):
+    written = args.named_children[-1] if args is not None and args.named_children else None
+    if name in ("insertAdjacentHTML", "document.write") and not _fixed_html(written):
         return Hit("unsafe-html", f"{name}() HTML'i olduğu gibi yazıyor",
                    "Değer kullanıcıdan geliyorsa XSS'e açık.", line, name)  # fmt: skip
     return None
@@ -150,7 +219,7 @@ def _html_hit(node) -> Hit | None:
         if left is None or left.type != "member_expression":
             return None
         prop = syntax.text(left.child_by_field_name("property"))
-        if prop in _HTML_PROPERTIES and syntax.string_value(right) is None:
+        if prop in _HTML_PROPERTIES and not _fixed_html(right):
             # a fixed string is the page's own markup; only a computed value can carry input
             return Hit("unsafe-html", f"{prop} hesaplanan bir değerle yazılıyor",
                        "Değer kullanıcıdan geliyorsa XSS'e açık; textContent ya da bir"
