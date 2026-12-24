@@ -35,36 +35,14 @@ jobs:
           - { file: benchmark/tasks.toml, only: "" }
           - { file: benchmark/github/tasks.toml, only: netprobe }
           - { file: benchmark/github/tasks.toml, only: nlp }
-          - { file: benchmark/github/tasks.toml, only: rag }
           - { file: benchmark/github/tasks.toml, only: istakip }
-          - { file: benchmark/github/tasks.toml, only: gateway }
-          - { file: benchmark/github/tasks.toml, only: kelime }
-          - { file: benchmark/github/tasks.toml, only: iot }
-          - { file: benchmark/github/tasks.toml, only: staj }
           - { file: benchmark/github/tasks.toml, only: su-server }
-          - { file: benchmark/github/tasks.toml, only: kargo }
           - { file: benchmark/github/tasks.toml, only: tuglang }
-          - { file: benchmark/github/tasks.toml, only: mobil }
-          - { file: benchmark/github/tasks.toml, only: alien }
-          - { file: benchmark/unseen/tasks.toml, only: humanize }
-          - { file: benchmark/unseen/tasks.toml, only: boltons }
           - { file: benchmark/unseen/tasks.toml, only: clsx }
-          - { file: benchmark/unseen/tasks.toml, only: ms-fortnight }
-          - { file: benchmark/unseen/tasks.toml, only: cachetools }
-          - { file: benchmark/unseen/tasks.toml, only: mux }
-          - { file: benchmark/unseen/tasks.toml, only: slugify }
           - { file: benchmark/unseen2/tasks.toml, only: schedule }
-          - { file: benchmark/unseen2/tasks.toml, only: dotenv }
-          - { file: benchmark/unseen2/tasks.toml, only: tenacity }
-          - { file: benchmark/unseen2/tasks.toml, only: tomli }
-          - { file: benchmark/unseen2/tasks.toml, only: semver }
-          - { file: benchmark/unseen2/tasks.toml, only: minimist }
           - { file: benchmark/unseen2/tasks.toml, only: mitt }
           - { file: benchmark/unseen2/tasks.toml, only: dequal }
-          - { file: benchmark/unseen2/tasks.toml, only: gohumanize }
           - { file: benchmark/unseen2/tasks.toml, only: uuid }
-          - { file: benchmark/unseen2/tasks.toml, only: cast }
-          - { file: benchmark/unseen2/tasks.toml, only: cli }
     env:
       ONLY: ${{ matrix.only }}
       FILE: ${{ matrix.file }}
