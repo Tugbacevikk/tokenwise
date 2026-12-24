@@ -2,6 +2,7 @@
 # model saw them. The first set (../unseen) has been looked at since, so it says less now.
 # Rule: tokenwise is never changed because of what happens in these tasks. As soon as it is, they
 # are "seen", and new ones are needed (docs/verification.md, part 3).
+# Seen so far: dequal-invalid-dates.
 #
 #     tokenwise benchmark-models benchmark/unseen2/tasks.toml --repeat 3
 #

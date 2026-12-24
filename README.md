@@ -95,25 +95,26 @@ into `.github/workflows/`. It needs no API key.
 
 ## How well does it work?
 
-Measured on 23 December 2026 with small free models on GitHub's CPU machines, each task three
+Measured on 24 December 2026 with small free models on GitHub's CPU machines, each task three
 times per model. A task counts as solved only if its own check passes.
 
-| Model | 11 known tasks, 1.0.0 | 11 known tasks, 1.1.0 | 7 unseen tasks, 1.0.0 | 7 unseen tasks, 1.1.0 |
+| Model | 23 known tasks, 1.1.0 | 23 known tasks, 1.2.0 | 12 unseen tasks, 1.1.0 | 12 unseen tasks, 1.2.0 |
 | --- | ---: | ---: | ---: | ---: |
-| qwen2.5-coder:1.5b | 3/33 | 3/33 | 0/21 | 0/21 |
-| qwen2.5-coder:3b | 14/33 | 18/33 | 2/21 | 0/21 |
-| qwen2.5-coder:7b | 21/33 | **22/33** | 6/21 | 6/21 |
-| Ladder: start small, escalate on failure | 18/33 | 18/33 | 3/21 | **9/21** |
+| qwen2.5-coder:1.5b | 3/69 | 6/69 | 0/36 | 0/36 |
+| qwen2.5-coder:3b | 27/69 | 27/69 | 6/36 | 6/36 |
+| qwen2.5-coder:7b | 37/69 | 40/69 | 6/36 | 9/36 |
+| Ladder: start small, escalate on failure | 36/69 | **42/69** | 9/36 | 9/36 |
 
 - The known tasks come from the author's projects, and tokenwise was corrected after seeing it
   fail on them. The unseen ones are from other people's projects and were fixed in advance; they
-  are the fairer test, but seven tasks are few. An eighth could not be measured (a model timed
-  out).
-- With models this small, expect more than half of the attempts on unfamiliar code to fail. Read
-  the diff.
+  are the fairer test, and there the ladder did not improve.
+- With models this small, expect about three of four attempts on unfamiliar code to fail. Read the
+  diff.
 - The 1.5b model is too small for this. Neither the 7b model alone nor the ladder is clearly
   better than the other.
 - Claude and other large models have not been measured yet.
+
+[Task by task, with the limits](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/en/verification.md#5-small-models-on-real-tasks).
 
 With hand-written ideal answers instead of a model, 20 tasks needed 94% fewer input tokens than
 sending the whole project. That is an upper bound for the saving, not a typical result.
@@ -128,7 +129,7 @@ sending the whole project. That is an upper bound for the saving, not a typical 
 
 - [Turkish README](https://github.com/Tugbacevikk/tokenwise/blob/main/README.tr.md): every setting, the router, the benchmark, the VS Code extension
 - [Hosting it as a GitHub App](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/en/hosting.md) and [its data and privacy](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/en/privacy.md)
-- [Measurements](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/measurements.md) and [how to check them](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/verification.md) (Turkish)
+- [Measurements](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/en/measurements.md) and [how to check them](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/en/verification.md)
 - [Changelog](https://github.com/Tugbacevikk/tokenwise/blob/main/CHANGELOG.md)
 
 **The most useful thing you can give is a [task from your own project](https://github.com/Tugbacevikk/tokenwise/issues/new?template=benchmark_task.yml)**:

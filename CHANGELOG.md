@@ -3,8 +3,13 @@
 Version numbers follow `major.minor.patch`: a bug fix bumps patch, a new feature bumps minor,
 a change that breaks existing use bumps major.
 
-## 1.2.0 — unreleased
+## 1.2.0 — 2026-12-24
 
+- Measured against 1.1.0 with small local models: on 23 known tasks the ladder went from 36/69 to
+  42/69 and qwen2.5-coder:7b from 37/69 to 40/69. On twelve new unseen tasks the ladder stayed at
+  9/36 and 7b went from 6/36 to 9/36. Few tasks: a direction, not a proof.
+- When the change of the code applies but the edit of a test or document does not fit its file,
+  that file is left out and named, instead of refusing the whole answer.
 - SQL built from values is now found in Python too (f-strings, `+`, `%`, `.format()`), and in
   every language also when the query passes through other functions, in the same file or in
   imported ones, before it runs (up to four steps; PHP: the same file only).
@@ -23,7 +28,8 @@ a change that breaks existing use bumps major.
   or into an include, eval, unserialize. `unsafe-include` is new.
 - The web page warns when the only model is too small to edit; `serve` and the server commands
   speak English too.
-- Twelve more unseen tasks (`benchmark/unseen2`).
+- Twelve more unseen tasks (`benchmark/unseen2`); hosting, privacy, measurement and verification
+  documents in English (`docs/en`).
 
 ## 1.1.0 — 2026-12-24
 

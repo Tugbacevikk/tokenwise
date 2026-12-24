@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tokenwise-coder"
-version = "1.1.0"
+version = "1.2.0"
 description = "A frugal AI coding assistant: sends less context, writes less code."
 readme = "README.md"
 license = "MIT"

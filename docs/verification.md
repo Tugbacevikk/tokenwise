@@ -1,5 +1,7 @@
 # Bağımsız doğrulama
 
+[English](en/verification.md)
+
 README'deki ve [measurements.md](measurements.md)'deki sayıları şimdiye kadar yalnızca bu projeyi geliştirenler ölçtü. Bu belge, aynı sayıları **başkalarının** nasıl kontrol edeceğini anlatır. Üç ayrı soru var; her birinin cevabını farklı kişiler verir.
 
 | Soru | Kim cevaplar | Araç | Süre |
@@ -139,6 +141,53 @@ Sınırlar:
 - Yalnızca 1.1.0 ile ölçülen 12 bilinen görev daha var (gateway, kelime, nlp, istakip, netprobe, kargo). Onlarla birlikte 23 görevde: 1.5b 3/69, 3b 27/69, 7b 37/69, merdiven 36/69. `rag` görevleri bir zaman aşımı yüzünden yarım kaldı. Zaman aşımı artık yalnızca o denemeyi başarısız sayıyor.
 - Aynı model aynı soruya çoğunlukla aynı cevabı verir; üç tekrar üç bağımsız deneme değildir. Asıl örnek sayısı görev sayısıdır ve azdır.
 
+## 7. 1.2.0 ölçümü ve 12 yeni görülmemiş görev
+
+24 Aralık 2026, aynı makineler ve modeller. Yeni görevler (`benchmark/unseen2`) model çalıştırılmadan önce commit edildi. İlk set (`benchmark/unseen`) 1.2.0 geliştirilirken artık biliniyordu, bu yüzden görülmemiş sayılmaz. Tablolar 1.1.0 → 1.2.0.
+
+| Toplam | 1.5b | 3b | 7b | Merdiven |
+| --- | :---: | :---: | :---: | :---: |
+| 23 proje görevi (69) | 3 → 6 | 27 → 27 | 37 → 40 | 36 → 42 |
+| İlk dış set, 7 görev (21) | 0 → 0 | 0 → 0 | 6 → 9 | 9 → 15 |
+| **Yeni görülmemiş 12 görev (36)** | 0 → 0 | 6 → 6 | 6 → 9 | 9 → 9 |
+
+Yeni görülmemiş görevler:
+
+| Görev | 1.5b | 3b | 7b | Merdiven |
+| --- | :---: | :---: | :---: | :---: |
+| schedule-clear-count | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| dotenv-get-key-default | 0 → 0 | 0 → 0 | 3 → 3 | 0 → 3 |
+| tenacity-stop-below-one | 0 → 0 | 0 → 0 | 3 → 3 | 3 → 3 |
+| tomli-loads-bytes | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| semver-clean-non-string | 0 → 0 | 3 → 3 | 0 → 3 | 3 → 3 |
+| minimist-numbers-off | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| mitt-once | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| dequal-invalid-dates | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| gohumanize-leading-space | 0 → 0 | 3 → 3 | 0 → 0 | 3 → 0 |
+| uuid-contains | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| cast-yes-no | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| cli-remove-option | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+
+Bilinen görevlerde sonucu değişenler (diğerleri aynı kaldı):
+
+| Görev | 1.5b | 3b | 7b | Merdiven |
+| --- | :---: | :---: | :---: | :---: |
+| boltons-a10n-short | 0 → 0 | 0 → 0 | 0 → 3 | 0 → 3 |
+| clsx-map | 0 → 0 | 0 → 0 | 3 → 3 | 0 → 3 |
+| format-price | 0 → 0 | 0 → 0 | 1 → 1 | 0 → 3 |
+| istakip-password-length | 0 → 3 | 3 → 3 | 3 → 3 | 3 → 3 |
+| kelime-wer | 0 → 0 | 0 → 0 | 0 → 3 | 0 → 3 |
+| nlp-aux-vp | 0 → 0 | 3 → 3 | 0 → 0 | 3 → 0 |
+| typo | 0 → 0 | 3 → 3 | 3 → 3 | 0 → 3 |
+
+- **Görülmemiş görevlerde merdiven ilerlemedi (9 → 9).** Kazanç bilinen görevlerde. 12 yeni görevin 8'ini hiçbir model çözemedi.
+- **Merdiven 7b'den belirgin biçimde iyi değil.** 3 milyar parametreden küçük modeller düzenlemediği için üç modelli bu merdiven artık orta zorluktaki işe 7b ile başlıyor.
+- **İki gerileme bundan kaynaklanıyor:** `nlp-aux-vp` ve `gohumanize-leading-space` görevlerini 3b çözüyor, 7b çözemiyor. Merdiven ikisinde de 3 → 0 oldu.
+- **Düzeltmesi yetmeyenler:** `staj-greedy-seed`, `kargo-delete-owner` ve `kelime-chunker-validate` için de düzeltme yapıldı, görevler hâlâ çözülmüyor.
+- **`dequal-invalid-dates` artık görülmüş sayılmalı.** 7b kodu doğru değiştirmiş, test dosyasındaki satırı tutturamadığı için cevabı reddedilmişti. Bu ölçümden sonra düzeltildi; tablo düzeltmeden öncedir. Düzeltmeden sonra 18 görevle yapılan kontrol ölçümünde 7b ve merdiven bu görevi 3/3 çözdü. Diğer 17 görevde tek fark, 1.5b'nin `istakip-password-length` görevinde 3 → 0 olması.
+- `rag` görevleri (1.1.0'da yarım kalmıştı) 1.2.0'da: 7b 6/6, merdiven 3/6. `slugify-negative-length` ilk kez ölçüldü: 0/12.
+- Aynı model aynı soruya çoğunlukla aynı cevabı verir. Asıl örnek sayısı görev sayısıdır ve azdır.
+
 ## Durum
 
 | Adım | Durum |
@@ -147,4 +196,4 @@ Sınırlar:
 | 2. İnsan etiketleri | Tablolar hazır, gözden geçiren bekleniyor |
 | 3. Görülmemiş görevler | Gönüllü kullanıcı bekleniyor |
 | 4. Kontrol kalitesi, büyük depo | Ölçüldü (yukarıda) |
-| 5. Üç model, üç tekrar | 23 bilinen, 7 görülmemiş görevde ölçüldü |
+| 5. Üç model, üç tekrar | 25 proje görevinde ve dışarıdan 20 görevde ölçüldü (bölüm 5–7) |

@@ -84,3 +84,46 @@ Measured on 23 December 2026 without a model, on the project's own 20 tasks.
   two files too many. When a request names no file or function, the choice is the model's.
 - **Large repository:** Django (3,047 files, about 4.8 million tokens): the project map takes 2.3 s
   the first time and 0.04 s after that.
+
+## 5. Small models on real tasks
+
+Measured on GitHub's CPU machines with qwen2.5-coder, each task three times per model; a cell is
+the number of solved runs. The latest measurement, 24 December 2026, 1.1.0 → 1.2.0:
+
+| Total | 1.5b | 3b | 7b | Ladder |
+| --- | :---: | :---: | :---: | :---: |
+| 23 tasks from the author's projects (69) | 3 → 6 | 27 → 27 | 37 → 40 | 36 → 42 |
+| First outside set, 7 tasks (21) | 0 → 0 | 0 → 0 | 6 → 9 | 9 → 15 |
+| **12 new unseen tasks (36)** | 0 → 0 | 6 → 6 | 6 → 9 | 9 → 9 |
+
+The new tasks one by one:
+
+| Task | 1.5b | 3b | 7b | Ladder |
+| --- | :---: | :---: | :---: | :---: |
+| schedule-clear-count | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| dotenv-get-key-default | 0 → 0 | 0 → 0 | 3 → 3 | 0 → 3 |
+| tenacity-stop-below-one | 0 → 0 | 0 → 0 | 3 → 3 | 3 → 3 |
+| tomli-loads-bytes | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| semver-clean-non-string | 0 → 0 | 3 → 3 | 0 → 3 | 3 → 3 |
+| minimist-numbers-off | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| mitt-once | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| dequal-invalid-dates | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| gohumanize-leading-space | 0 → 0 | 3 → 3 | 0 → 0 | 3 → 0 |
+| uuid-contains | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| cast-yes-no | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| cli-remove-option | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+
+- **The ladder did not improve on unseen tasks.** The gain is on tasks that were known. No model
+  solved 8 of the 12 new ones.
+- The first outside set was known while 1.2.0 was written, so it no longer counts as unseen.
+- Two tasks got worse in the ladder, 3 → 0: `nlp-aux-vp` and `gohumanize-leading-space`. The 3b
+  model solves them and 7b does not, and this ladder now starts medium tasks at 7b, because models
+  below 3 billion parameters no longer edit.
+- `dequal-invalid-dates` counts as seen from now on. The 7b model had changed the code correctly,
+  but its answer was refused because of a line in a test file. That was fixed after this
+  measurement; in a control run on 18 tasks afterwards, 7b and the ladder solve it 3/3.
+- The same model mostly gives the same answer to the same question. What counts is the number of
+  tasks, and that is small.
+
+The earlier measurements, 1.0.0 and 1.1.0, are in the [Turkish document](../verification.md).
+Large models such as Claude have not been measured.

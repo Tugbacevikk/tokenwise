@@ -309,18 +309,18 @@ Her turda başarısız görevlerin değişikliklerine ve hata çıktılarına ba
 
 İki görev atlandı, çünkü o bilgisayarda `php` ve `javac` kurulu değildi. Ayrıntılar [`benchmark/github/results-local-qwen.md`](benchmark/github/results-local-qwen.md) dosyasında.
 
-#### Üç küçük model yan yana (23 Aralık 2026)
+#### Üç küçük model yan yana (24 Aralık 2026)
 
 GitHub'ın makinelerinde, her görev ve model için üç tekrar. "Bilinen" görevler projenin kendi görevleri, tokenwise onlardaki hatalara bakılarak düzeltildi. "Görülmemiş" görevler başkalarının projelerinden ve sonuçlar görülmeden kilitlendi:
 
-| Model | 11 bilinen, 1.0.0 | 11 bilinen, 1.1.0 | 7 görülmemiş, 1.0.0 | 7 görülmemiş, 1.1.0 |
+| Model | 23 bilinen, 1.1.0 | 23 bilinen, 1.2.0 | 12 görülmemiş, 1.1.0 | 12 görülmemiş, 1.2.0 |
 | --- | ---: | ---: | ---: | ---: |
-| qwen2.5-coder:1.5b | 3/33 | 3/33 | 0/21 | 0/21 |
-| qwen2.5-coder:3b | 14/33 | 18/33 | 2/21 | 0/21 |
-| qwen2.5-coder:7b | 21/33 | **22/33** | 6/21 | 6/21 |
-| Merdiven (küçükten başla, olmazsa yükselt) | 18/33 | 18/33 | 3/21 | **9/21** |
+| qwen2.5-coder:1.5b | 3/69 | 6/69 | 0/36 | 0/36 |
+| qwen2.5-coder:3b | 27/69 | 27/69 | 6/36 | 6/36 |
+| qwen2.5-coder:7b | 37/69 | 40/69 | 6/36 | 9/36 |
+| Merdiven (küçükten başla, olmazsa yükselt) | 36/69 | **42/69** | 9/36 | 9/36 |
 
-Görev görev döküm ve sınırları: [docs/verification.md](docs/verification.md#5-gerçek-modellerle-ölçüm).
+Görülmemiş görevlerde merdiven ilerlemedi. Bu kadar küçük modellerle, tanımadıkları kodda her dört denemeden yaklaşık üçü başarısız olur. Görev görev döküm ve sınırları: [docs/verification.md](docs/verification.md#7-120-ölçümü-ve-12-yeni-görülmemiş-görev).
 
 #### Tahmini maliyet karşılaştırması
 
