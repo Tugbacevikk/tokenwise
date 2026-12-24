@@ -7,11 +7,14 @@ import json
 import os
 import re
 import sqlite3
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from .config import Settings
+from .repetition import runs_in_circles
 
 
 @dataclass
@@ -90,11 +93,12 @@ class ContextTooLongError(LLMError):
     """This prompt does not fit the model's context window; smaller prompts may still work."""
 
 
-def _post(client, url: str, body: dict, model: str, server: str):
+@contextmanager
+def _readable_errors(model: str, server: str):
     import httpx
 
     try:
-        response = client.post(url, json=body)
+        yield
     except httpx.ConnectError:
         raise LLMError(
             f"cannot reach {server}. Is the model server running? (for Ollama: `ollama serve`)"
@@ -103,21 +107,31 @@ def _post(client, url: str, body: dict, model: str, server: str):
         raise NoAnswerInTimeError(f"{server} did not answer in time (model {model!r})") from None
     except httpx.TransportError as exc:  # a proxy or firewall refused it, TLS failed, ...
         raise LLMError(f"cannot reach {server}: {exc}") from None
-    if response.status_code >= 400:
-        try:
-            detail = response.json().get("error") or response.text
-        except ValueError:
-            detail = response.text
-        if isinstance(detail, dict):
-            detail = detail.get("message") or str(detail)
-        if response.status_code == 404:
-            raise LLMError(
-                f"model {model!r} was not found on {server} ({detail}). "
-                f"Download it (`ollama pull {model}`) or fix `models` in tokenwise.toml; "
-                "`tokenwise doctor` lists what the server has."
-            )
-        raise LLMError(f"{server} answered {response.status_code}: {detail}")
+
+
+def _post(client, url: str, body: dict, model: str, server: str):
+    with _readable_errors(model, server):
+        response = client.post(url, json=body)
+    _raise_for_status(response, model, server)
     return response.json()
+
+
+def _raise_for_status(response, model: str, server: str) -> None:
+    if response.status_code < 400:
+        return
+    try:
+        detail = response.json().get("error") or response.text
+    except ValueError:
+        detail = response.text
+    if isinstance(detail, dict):
+        detail = detail.get("message") or str(detail)
+    if response.status_code == 404:
+        raise LLMError(
+            f"model {model!r} was not found on {server} ({detail}). "
+            f"Download it (`ollama pull {model}`) or fix `models` in tokenwise.toml; "
+            "`tokenwise doctor` lists what the server has."
+        )
+    raise LLMError(f"{server} answered {response.status_code}: {detail}")
 
 
 class OpenAICompatibleLLM:
@@ -176,6 +190,7 @@ class OllamaLLM:
 
         self.base_url = base_url.rstrip("/").removesuffix("/v1")
         self.max_context = max_context
+        self.timeout = timeout  # for one whole answer
         self.client = httpx.Client(base_url=self.base_url, timeout=timeout)
 
     def context_for(self, system: str, prompt: str, max_tokens: int) -> int:
@@ -196,7 +211,7 @@ class OllamaLLM:
     def complete(self, *, model: str, system: str, prompt: str, max_tokens: int) -> Reply:
         body = {
             "model": model,
-            "stream": False,
+            "stream": True,  # so that an answer going round in circles can be stopped
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
@@ -207,10 +222,34 @@ class OllamaLLM:
                 "num_ctx": self.context_for(system, prompt, max_tokens),
             },
         }
-        data = _post(self.client, "/api/chat", body, model, self.base_url)
-        text = strip_thinking((data.get("message") or {}).get("content") or "")
-        usage = Usage(data.get("prompt_eval_count", 0), data.get("eval_count", 0))
-        return Reply(text=text, model=model, usage=usage)
+        text, last, pieces = "", {}, 0
+        started = time.monotonic()
+        with (
+            _readable_errors(model, self.base_url),
+            self.client.stream("POST", "/api/chat", json=body) as response,
+        ):
+            if response.status_code >= 400:
+                response.read()
+                _raise_for_status(response, model, self.base_url)
+            for line in response.iter_lines():
+                if not line.strip():
+                    continue
+                last = json.loads(line)
+                if last.get("error"):
+                    raise LLMError(f"{self.base_url} stopped answering: {last['error']}")
+                text += (last.get("message") or {}).get("content") or ""
+                pieces += 1
+                if pieces % CHECK_EVERY == 0 and runs_in_circles(text):
+                    break  # leaving the block closes the connection, and Ollama stops writing
+                if time.monotonic() - started > self.timeout:
+                    raise NoAnswerInTimeError(
+                        f"{self.base_url} did not answer in time (model {model!r})"
+                    )
+        # an answer that was stopped has no counts: about one token a piece, and four
+        # characters of the prompt to a token
+        read = last.get("prompt_eval_count") or (len(system) + len(prompt)) // 4
+        usage = Usage(read, last.get("eval_count") or pieces)
+        return Reply(text=strip_thinking(text), model=model, usage=usage)
 
 
 class CachedLLM:
@@ -270,6 +309,7 @@ class CachedLLM:
 
 
 OLLAMA_BASE = "http://localhost:11434"
+CHECK_EVERY = 50  # pieces of an answer between two looks for repetition
 
 
 class ConfigError(Exception):

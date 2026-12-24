@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from .config import Settings
 from .graph import Graph
+from .python_sql import sql_hits
 from .repo_map import is_support_file, is_test_file
 from .syntax import language_for
 from .textio import read_source
@@ -175,10 +176,14 @@ js_findings = tree_findings  # the name from when only JavaScript was parsed
 def code_findings(path: str, source: str) -> list[Finding]:
     """Function-level findings for a source file in a language we can parse."""
     if path.endswith(".py"):
-        return python_findings(path, source)
-    if language_for(path) is not None:
-        return tree_findings(path, source)
-    return []
+        found = python_findings(path, source)
+    elif language_for(path) is not None:
+        found = tree_findings(path, source)
+    else:
+        return []
+    if is_test_file(path):  # a test's own queries never see a user's text
+        found = [f for f in found if f.rule != "sql-injection"]
+    return found
 
 
 def python_findings(path: str, source: str) -> list[Finding]:
@@ -231,6 +236,14 @@ def python_findings(path: str, source: str) -> list[Finding]:
                     f"{call}@{_enclosing(tree, node.lineno)}",
                 )
             )
+    for line, call, passed_on in sql_hits(tree, source.splitlines()):
+        title = f"{call}() SQL'e değer yapıştırıyor"
+        detail = "Değer kullanıcıdan geliyorsa SQL enjeksiyonuna açık; parametreli sorgu kullanın."
+        if passed_on:
+            title = f"{call}() SQL'e yapıştırılmış değerle çağrılıyor"
+            detail = "Bu fonksiyon metni sorgu olarak çalıştırıyor. " + detail
+        found.append(Finding("sql-injection", "security", "medium", path, title, detail, line,
+                             f"{call}@{_enclosing(tree, line)}"))  # fmt: skip
     return found
 
 

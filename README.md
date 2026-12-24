@@ -77,7 +77,7 @@ Set `budget_usd_week` or `max_usd_per_request` in `tokenwise.toml` to put a ceil
 | Missing tests, reach of a change, callers of a function | ✓ | ✓ | ✓ | ✓ |
 | Commands run through a shell | ✓ | ✓ | ✓ | ✓ |
 | Text run as code | ✓ | ✓ | – | – |
-| Values pasted into SQL | – | ✓ | ✓ | ✓ |
+| Values pasted into SQL | ✓ | ✓ | ✓ | ✓ |
 | Computed HTML (XSS) | – | ✓ | ✓ | – |
 | Certificate checks turned off | – | ✓ | ✓ | – |
 | Unsafe deserialization | ✓ | – | – | ✓ |

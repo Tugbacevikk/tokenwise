@@ -494,7 +494,7 @@ Dil desteği (Tree-sitter kuruluyken):
 | Karmaşıklık ve uzunluk bulguları | ✓ | ✓ | ✓ | ✓ |
 | Kabuk komutu (`sh -c`, `Runtime.exec`, `child_process.exec`) | ✓ | ✓ | ✓ | ✓ |
 | Metni kod olarak çalıştırma (`eval`) | ✓ | ✓ | – | – |
-| SQL'e değer yapıştırma | – | ✓ | ✓ | ✓ |
+| SQL'e değer yapıştırma | ✓ | ✓ | ✓ | ✓ |
 | HTML'e hesaplanan değer yazma (XSS) | – | ✓ | ✓ | – |
 | Kapatılmış sertifika denetimi | – | ✓ | ✓ | – |
 | Güvensiz nesne okuma (pickle, ObjectInputStream) | ✓ | – | – | ✓ |

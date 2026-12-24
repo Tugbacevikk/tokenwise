@@ -16,6 +16,7 @@ from .cli import RootOption, _fail, app, console
 from .config import CONFIG_FILE, load_settings
 from .llm import ConfigError, LLMError
 from .repo_map import estimate_tokens, fit_map, list_source_files
+from .router import too_small
 
 
 @app.command()
@@ -52,6 +53,9 @@ def doctor(root: Path = RootOption) -> None:
     for model in settings.models:
         mark = "[red]missing[/]" if model in missing else "[green]ok[/]"
         console.print(f"  {model}: {mark}")
+    if all(too_small(m) for m in settings.models):
+        console.print("[yellow]These models are too small to edit code reliably.[/] "
+                      "qwen2.5-coder:7b needs about 5 GB.")  # fmt: skip
     if hasattr(backend, "context_for"):
         try:
             backend.context_for("x" * (map_tokens * 4), "", 400)
