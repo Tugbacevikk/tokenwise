@@ -6,7 +6,8 @@ a change that breaks existing use bumps major.
 ## 1.2.0 — unreleased
 
 - SQL built from values is now found in Python too (f-strings, `+`, `%`, `.format()`), and in
-  every language also when the function that runs the query is in another file that is imported.
+  every language also when the query passes through other functions, in the same file or in
+  imported ones, before it runs (up to four steps; PHP: the same file only).
   Queries in test files are not reported, nor those marked `noqa: S608` or `nosec`.
 - Findings and reports in the terminal are in English or Turkish, by the computer's language;
   `language` in tokenwise.toml or TOKENWISE_LANGUAGE fixes it. **If you post `tokenwise risk` on

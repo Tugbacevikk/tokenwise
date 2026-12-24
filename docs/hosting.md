@@ -1,5 +1,7 @@
 # Barındırılan Tokenwise kurulumu
 
+[English](en/hosting.md)
+
 Bu sürüm bir GitHub App olarak çalışır:
 
 - Varsayılan dala yapılan her push'ta depo taranır (RepoDoctor) ve sağlık geçmişine eklenir.

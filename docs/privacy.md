@@ -1,5 +1,7 @@
 # Tokenwise (hosted) — Kişisel veriler ve saklama
 
+[English](en/privacy.md)
+
 > **TASLAK.** Bu metin, kodun bugün ne yaptığını anlatan teknik bir dökümdür. KVKK aydınlatma
 > metni ya da gizlilik politikası olarak yayımlanmadan önce bir hukuk uzmanı tarafından
 > incelenmeli; veri sorumlusunun unvanı, adresi, başvuru yolu ve yurt dışı aktarım dayanağı

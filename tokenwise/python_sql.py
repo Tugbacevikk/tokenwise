@@ -1,17 +1,19 @@
 """SQL put together from values in Python: f-strings, `+`, `%` and `.format()`.
 
 The same idea as lang_security.py for the other languages. A value in a local variable is
-followed inside its function, and a query handed to a function that runs it, in the same file
-or in one it imports, is reported where it is built. Not reported: constants (names in
-capitals), numbers made with int() or len(), names passed through something called
-quote/escape/identifier, lists of placeholders (`", ".join("?" * n)`), which is how `IN (...)`
-is written safely, and queries already marked as reviewed for ruff or bandit (`noqa: S608`,
-`nosec`)."""
+followed inside its function. A query handed to a function that runs it, in the same file or in
+one it imports, directly or through others (sql_flow.py), is reported where it is built. Not
+reported: constants (names in capitals), numbers made with int() or len(), names passed through
+something called quote/escape/identifier, lists of placeholders (`", ".join("?" * n)`), which is
+how `IN (...)` is written safely, and queries already marked as reviewed for ruff or bandit
+(`noqa: S608`, `nosec`)."""
 
 from __future__ import annotations
 
 import ast
 import re
+
+from .sql_flow import Pass, Runners, runners
 
 _SQL_START = re.compile(r"^\W*(select|insert\s+into|update|delete\s+from|merge\s+into)\s", re.I)
 _RUNS_SQL = {"execute", "executemany", "executescript", "raw", "read_sql", "read_sql_query",
@@ -33,7 +35,7 @@ def _name(node: ast.expr) -> str:
 class _Scope:
     """One function (or the module's top level): its parameters and what its names were given."""
 
-    def __init__(self, node: ast.AST) -> None:
+    def __init__(self, node) -> None:
         self.node = node
         self.nodes = list(_own_nodes(node))
         self.given: dict[str, list[tuple[int, ast.expr]]] = {}
@@ -65,34 +67,48 @@ def _own_nodes(node: ast.AST):
 
 def _fixed(node: ast.expr, scope: _Scope, depth: int = 0) -> bool:
     """Cannot carry text from outside."""
-    if isinstance(node, ast.Constant):
+    rule = _FIXED.get(type(node))
+    return rule is not None and rule(node, scope, depth)
+
+
+def _fixed_name(node, scope: _Scope, depth: int) -> bool:
+    if _CONSTANT.match(_name(node)):
         return True
-    if isinstance(node, ast.Name | ast.Attribute):
-        name = _name(node)
-        if _CONSTANT.match(name):
-            return True
-        values = scope.before(name, node.lineno) if isinstance(node, ast.Name) else []
-        return depth < 3 and bool(values) and all(_fixed(v, scope, depth + 1) for v in values)
-    if isinstance(node, ast.JoinedStr):
-        return all(_fixed(v.value, scope, depth) for v in node.values
-                   if isinstance(v, ast.FormattedValue))  # fmt: skip
-    if isinstance(node, ast.BinOp):
-        if isinstance(node.op, ast.Mult):  # "?, " * n
-            return _fixed(node.left, scope, depth) or _fixed(node.right, scope, depth)
-        return _fixed(node.left, scope, depth) and _fixed(node.right, scope, depth)
-    if isinstance(node, ast.IfExp):
-        return _fixed(node.body, scope, depth) and _fixed(node.orelse, scope, depth)
-    if isinstance(node, ast.List | ast.Tuple):
-        return all(_fixed(e, scope, depth) for e in node.elts)
-    if isinstance(node, ast.GeneratorExp | ast.ListComp):
-        return _fixed(node.elt, scope, depth)
-    if isinstance(node, ast.Call):
-        name = _name(node.func)
-        if name in _NUMBER or _QUOTES.search(name):
-            return True
-        if name == "join" and node.args:
-            return _fixed(node.args[0], scope, depth)
-    return False
+    values = scope.before(node.id, node.lineno) if isinstance(node, ast.Name) else []
+    return depth < 3 and bool(values) and all(_fixed(v, scope, depth + 1) for v in values)
+
+
+def _fixed_operation(node: ast.BinOp, scope: _Scope, depth: int) -> bool:
+    sides = (_fixed(side, scope, depth) for side in (node.left, node.right))
+    return any(sides) if isinstance(node.op, ast.Mult) else all(sides)  # "?, " * n
+
+
+def _fixed_call(node: ast.Call, scope: _Scope, depth: int) -> bool:
+    name = _name(node.func)
+    if name in _NUMBER or _QUOTES.search(name):
+        return True
+    return name == "join" and bool(node.args) and _fixed(node.args[0], scope, depth)
+
+
+def _all_fixed(parts):
+    """For an expression that is fixed when the parts `parts(node)` gives are."""
+    return lambda node, scope, depth: all(_fixed(p, scope, depth) for p in parts(node))
+
+
+_FIXED: dict = {
+    ast.Constant: lambda node, scope, depth: True,
+    ast.Name: _fixed_name,
+    ast.Attribute: _fixed_name,
+    ast.BinOp: _fixed_operation,
+    ast.Call: _fixed_call,
+    ast.JoinedStr: _all_fixed(lambda n: n.values),
+    ast.FormattedValue: _all_fixed(lambda n: [n.value]),
+    ast.IfExp: _all_fixed(lambda n: [n.body, n.orelse]),
+    ast.List: _all_fixed(lambda n: n.elts),
+    ast.Tuple: _all_fixed(lambda n: n.elts),
+    ast.GeneratorExp: _all_fixed(lambda n: [n.elt]),
+    ast.ListComp: _all_fixed(lambda n: [n.elt]),
+}
 
 
 def _start(node: ast.expr) -> str:
@@ -106,58 +122,65 @@ def _start(node: ast.expr) -> str:
 
 def _pasted(node: ast.expr, scope: _Scope, depth: int = 0) -> bool:
     """SQL text with a value pasted into it."""
-    if isinstance(node, ast.Name) and depth < 2:
-        values = scope.before(node.id, node.lineno)
-        if any(_pasted(v, scope, depth + 1) for v in values):
-            return True
-        # q = "SELECT ..."; q += " WHERE id = " + value
-        return bool(values) and bool(_SQL_START.match(_start(values[0]))) and any(
-            isinstance(v, ast.BinOp | ast.JoinedStr) and not _fixed(v, scope) for v in values[1:]
-        )  # fmt: skip
-    if isinstance(node, ast.JoinedStr):
+    if isinstance(node, ast.Name):
+        return depth < 2 and _pasted_name(node, scope, depth)
+    if isinstance(node, ast.JoinedStr) or (
+        isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add | ast.Mod)
+    ):
         return bool(_SQL_START.match(_start(node))) and not _fixed(node, scope)
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add | ast.Mod):
-        return bool(_SQL_START.match(_start(node))) and not _fixed(node, scope)
-    if isinstance(node, ast.Call):
-        if _name(node.func) == "text" and node.args:  # execute(text(f"..."))
-            return False  # text() itself is reported
-        if isinstance(node.func, ast.Attribute) and node.func.attr == "format":
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        if node.func.attr == "format" and _SQL_START.match(_start(node.func.value)):
             values = [*node.args, *(k.value for k in node.keywords)]
-            return bool(_SQL_START.match(_start(node.func.value))) and not all(
-                _fixed(v, scope) for v in values)  # fmt: skip
+            return not all(_fixed(v, scope) for v in values)
     return False
+
+
+def _pasted_name(node: ast.Name, scope: _Scope, depth: int) -> bool:
+    values = scope.before(node.id, node.lineno)
+    if any(_pasted(v, scope, depth + 1) for v in values):
+        return True
+    if not values or not _SQL_START.match(_start(values[0])):
+        return False
+    # q = "SELECT ..."; q += " WHERE id = " + value
+    return any(isinstance(v, ast.BinOp | ast.JoinedStr) and not _fixed(v, scope)
+               for v in values[1:])  # fmt: skip
 
 
 def _scopes(tree: ast.Module) -> list[_Scope]:
     return [_Scope(tree), *(_Scope(n) for n in ast.walk(tree) if isinstance(n, Function))]
 
 
-def sql_runners(tree: ast.Module) -> dict[str, set[int]]:
-    """Functions that hand one of their parameters to the database as SQL: name -> positions."""
-    return _runners(_scopes(tree))
+def sql_passes(tree: ast.Module) -> list[Pass]:
+    """Every parameter a function of the file gives on as it is, for sql_flow.py."""
+    return _passes(_scopes(tree))
 
 
-def _runners(scopes: list[_Scope]) -> dict[str, set[int]]:
-    runners: dict[str, set[int]] = {}
+def _passes(scopes: list[_Scope]) -> list[Pass]:
+    found = []
     for scope in scopes:
+        if not scope.parameters:
+            continue
+        method = scope.parameters[0] in ("self", "cls")
         for node in scope.nodes:
-            if isinstance(node, ast.Call) and _name(node.func) in _RUNS_SQL and node.args:
-                query = node.args[0]
-                if (isinstance(query, ast.Name) and query.id in scope.parameters
-                        and not scope.before(query.id, node.lineno)):  # fmt: skip
-                    position = scope.parameters.index(query.id)
-                    position -= scope.parameters[0] in ("self", "cls")
-                    runners.setdefault(getattr(scope.node, "name", ""), set()).add(position)
-    return runners
+            if not isinstance(node, ast.Call):
+                continue
+            called = _name(node.func)
+            for at, value in enumerate(node.args):
+                if (isinstance(value, ast.Name) and value.id in scope.parameters
+                        and not scope.before(value.id, node.lineno)):  # fmt: skip
+                    position = scope.parameters.index(value.id) - method
+                    found.append(Pass(scope.node.name, position, called, at,
+                                      called in _RUNS_SQL and at == 0))  # fmt: skip
+    return found
 
 
 def sql_hits(
-    tree: ast.Module, lines: list[str], imported: dict[str, set[int]] | None = None
+    tree: ast.Module, lines: list[str], imported: Runners | None = None
 ) -> list[tuple[int, str, bool]]:
     """(line, name of the called function, True when that function, of this file or in
     `imported` from another, runs the text it is given)."""
     scopes = _scopes(tree)
-    runners = {**(imported or {}), **_runners(scopes)}
+    known = {**(imported or {}), **runners(_passes(scopes), imported)}
     found: dict[tuple[int, str], bool] = {}
     for scope in scopes:
         for node in scope.nodes:
@@ -169,6 +192,6 @@ def sql_hits(
             if name in _RUNS_SQL and node.args and _pasted(node.args[0], scope):
                 found[node.lineno, name] = False
             elif any(n < len(node.args) and _pasted(node.args[n], scope)
-                     for n in runners.get(name, ())):  # fmt: skip
+                     for n in known.get(name, ())):  # fmt: skip
                 found[node.lineno, name] = True
     return sorted((line, name, passed) for (line, name), passed in found.items())
