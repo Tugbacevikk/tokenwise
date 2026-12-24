@@ -82,6 +82,10 @@ class LLMError(Exception):
     """A model call failed in a way the user can fix (server down, unknown model, bad key)."""
 
 
+class NoAnswerInTimeError(LLMError):
+    """The server is up, but this answer took too long."""
+
+
 class ContextTooLongError(LLMError):
     """This prompt does not fit the model's context window; smaller prompts may still work."""
 
@@ -96,7 +100,7 @@ def _post(client, url: str, body: dict, model: str, server: str):
             f"cannot reach {server}. Is the model server running? (for Ollama: `ollama serve`)"
         ) from None
     except httpx.TimeoutException:
-        raise LLMError(f"{server} did not answer in time (model {model!r})") from None
+        raise NoAnswerInTimeError(f"{server} did not answer in time (model {model!r})") from None
     except httpx.TransportError as exc:  # a proxy or firewall refused it, TLS failed, ...
         raise LLMError(f"cannot reach {server}: {exc}") from None
     if response.status_code >= 400:

@@ -153,3 +153,11 @@ def test_an_attribute_the_class_never_sets_is_a_problem(tmp_path):
     assert not found(new + "\n    def off(self, d):\n        self.discount = d\n")
     assert not found(new.replace("class Cart:", "class Cart(Base):"))
     assert not found(new.replace("class Cart:", "class Cart:\n    discount = 0\n"))
+
+
+def test_a_block_closed_with_the_divider_is_complete_but_a_cut_one_is_not():
+    block = "a.py\n<<<<<<< SEARCH\nx = 1\n=======\nx = 2\n"
+    for end in ("=======", "=======\n", "=======\n```\n"):
+        assert [e.replace for e in parse_edits(block + end)] == ["x = 2\n"], end
+    assert parse_edits(block) == []
+    assert parse_edits("a.py\n<<<<<<< SEARCH\nx = 1\n=======\n") == []

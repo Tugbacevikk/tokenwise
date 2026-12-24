@@ -131,11 +131,27 @@ def _one_answer(search: str, replace: str) -> str:
     return parts[0] if parts else ("" if _DIVIDER.search(replace) else replace)
 
 
+_CLOSED_WITH_DIVIDER = re.compile(r"^[ \t]*={7}[ \t]*(?:\n[ \t]*```)?\s*\Z", re.M)
+
+
+def _close_last_block(text: str) -> str:
+    """Ends the last block properly when the model closed it with ======= instead of
+    >>>>>>> REPLACE. Only at the very end of a reply and only after the block's own divider,
+    so a reply that was cut off is still not taken for a complete one."""
+    start = text.rfind("<<<<<<< SEARCH")
+    end = _CLOSED_WITH_DIVIDER.search(text)
+    if start < 0 or end is None or ">>>>>>> REPLACE" in text[start:]:
+        return text
+    if not _DIVIDER.search(text[start : end.start()]):
+        return text
+    return text[: end.start()] + ">>>>>>> REPLACE\n"
+
+
 def parse_edits(text: str, default_path: str | None = None) -> list[Edit]:
     """Edit blocks in a reply. A block without a usable path line goes to the previous block's
     file, or to `default_path` when only one file was sent."""
     edits: list[Edit] = []
-    for match in _EDIT_BLOCK.finditer(text.replace("\r\n", "\n")):
+    for match in _EDIT_BLOCK.finditer(_close_last_block(text.replace("\r\n", "\n"))):
         path = clean_path(match.group("path"))
         if path is None:
             path = edits[-1].path if edits else default_path

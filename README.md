@@ -98,18 +98,19 @@ into `.github/workflows/`. It needs no API key.
 Measured on 23 December 2026 with small free models on GitHub's CPU machines, each task three
 times per model. A task counts as solved only if its own check passes.
 
-| Model | 11 known tasks, 1.0.0 | 11 known tasks, 1.1.0 | 4 unseen tasks, 1.0.0 | 4 unseen tasks, 1.1.0 |
+| Model | 11 known tasks, 1.0.0 | 11 known tasks, 1.1.0 | 7 unseen tasks, 1.0.0 | 7 unseen tasks, 1.1.0 |
 | --- | ---: | ---: | ---: | ---: |
-| qwen2.5-coder:1.5b | 3/33 | 3/33 | 0/12 | 0/12 |
-| qwen2.5-coder:3b | 14/33 | 18/33 | 2/12 | 0/12 |
-| qwen2.5-coder:7b | 21/33 | **22/33** | 3/12 | 6/12 |
-| Ladder: start small, escalate on failure | 18/33 | 18/33 | 0/12 | **9/12** |
+| qwen2.5-coder:1.5b | 3/33 | 3/33 | 0/21 | 0/21 |
+| qwen2.5-coder:3b | 14/33 | 18/33 | 2/21 | 0/21 |
+| qwen2.5-coder:7b | 21/33 | **22/33** | 6/21 | 6/21 |
+| Ladder: start small, escalate on failure | 18/33 | 18/33 | 3/21 | **9/21** |
 
 - The known tasks come from the author's projects, and tokenwise was corrected after seeing it
   fail on them. The unseen ones are from other people's projects and were fixed in advance; they
-  are the fairer test, but four tasks are few. One more could not be measured (a model timed out),
-  and the rest were still running.
-- With models this small, expect one attempt in three or more to fail. Read the diff.
+  are the fairer test, but seven tasks are few. An eighth could not be measured (a model timed
+  out).
+- With models this small, expect more than half of the attempts on unfamiliar code to fail. Read
+  the diff.
 - The 1.5b model is too small for this. Neither the 7b model alone nor the ladder is clearly
   better than the other.
 - Claude and other large models have not been measured yet.

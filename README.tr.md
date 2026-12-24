@@ -313,12 +313,12 @@ Her turda başarısız görevlerin değişikliklerine ve hata çıktılarına ba
 
 GitHub'ın makinelerinde, her görev ve model için üç tekrar. "Bilinen" görevler projenin kendi görevleri, tokenwise onlardaki hatalara bakılarak düzeltildi. "Görülmemiş" görevler başkalarının projelerinden ve sonuçlar görülmeden kilitlendi:
 
-| Model | 11 bilinen, 1.0.0 | 11 bilinen, 1.1.0 | 4 görülmemiş, 1.0.0 | 4 görülmemiş, 1.1.0 |
+| Model | 11 bilinen, 1.0.0 | 11 bilinen, 1.1.0 | 7 görülmemiş, 1.0.0 | 7 görülmemiş, 1.1.0 |
 | --- | ---: | ---: | ---: | ---: |
-| qwen2.5-coder:1.5b | 3/33 | 3/33 | 0/12 | 0/12 |
-| qwen2.5-coder:3b | 14/33 | 18/33 | 2/12 | 0/12 |
-| qwen2.5-coder:7b | 21/33 | **22/33** | 3/12 | 6/12 |
-| Merdiven (küçükten başla, olmazsa yükselt) | 18/33 | 18/33 | 0/12 | **9/12** |
+| qwen2.5-coder:1.5b | 3/33 | 3/33 | 0/21 | 0/21 |
+| qwen2.5-coder:3b | 14/33 | 18/33 | 2/21 | 0/21 |
+| qwen2.5-coder:7b | 21/33 | **22/33** | 6/21 | 6/21 |
+| Merdiven (küçükten başla, olmazsa yükselt) | 18/33 | 18/33 | 3/21 | **9/21** |
 
 Görev görev döküm ve sınırları: [docs/verification.md](docs/verification.md#5-gerçek-modellerle-ölçüm).
 

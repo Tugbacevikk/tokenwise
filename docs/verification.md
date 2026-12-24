@@ -127,12 +127,16 @@ Sınırlar:
 | cachetools-fullness | 0 → 0 | 2 → 0 | 0 → 3 | 0 → 3 |
 | clsx-map | 0 → 0 | 0 → 0 | 3 → 3 | 0 → 0 |
 | mux-method-spaces | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 3 |
-| **Toplam (12)** | 0 → 0 | 2 → 0 | 3 → 6 | 0 → 9 |
+| boltons-a10n-short | 0 → 0 | 0 → 0 | 3 → 0 | 3 → 0 |
+| boltons-flatten-depth | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| ms-fortnight | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| **Toplam (21)** | 0 → 0 | 2 → 0 | 6 → 6 | 3 → 9 |
 
 - `slugify-negative-length` 1.1.0 ile ölçülemedi: 7b modeli 30 dakikada cevap vermedi. 1.0.0'da hiçbir model çözememişti (0/12).
-- `boltons` ve `ms` görevleri bu satırlar yazılırken sürüyordu.
-- Kural ihlali sayılabilecek bir nokta: "istenen dosya bağlama sığmıyor" düzeltmesi yapılırken `mux` görevinin hatası da görülmüştü (aynı hata bilinen bir görevde de vardı). `mux` bundan sonra görülmüş sayılmalı; o çıkarılırsa merdiven 0 → 6 (9 denemede).
+- `boltons-a10n-short` geriledi: 7b doğru cevabı yazmış ama bloğu `>>>>>>> REPLACE` yerine `=======` ile kapatmış, tokenwise cevabı reddetmişti. Bu ölçümden sonra düzeltildi; modelin aynı cevabı artık kontrolü geçiyor. Tablo düzeltmeden önceki sonuçtur ve bu görev artık görülmüş sayılmalı.
+- Kural ihlali sayılabilecek bir nokta: "istenen dosya bağlama sığmıyor" düzeltmesi yapılırken `mux` görevinin hatası da görülmüştü (aynı hata bilinen bir görevde de vardı). `mux` bundan sonra görülmüş sayılmalı; o çıkarılırsa merdiven 3 → 6 (18 denemede).
 - Bilinen 11 görevde toplam: 1.5b 3 → 3, 3b 14 → 18, 7b 21 → 22, merdiven 18 → 18. Yani bilinen görevlerde kazanç küçük. `su-server` merdivende düzeldi, `typo` geriledi. Bu 11'in dışındaki `kargo` görevinde merdiven 3 → 0 geriledi.
+- Yalnızca 1.1.0 ile ölçülen 12 bilinen görev daha var (gateway, kelime, nlp, istakip, netprobe, kargo). Onlarla birlikte 23 görevde: 1.5b 3/69, 3b 27/69, 7b 37/69, merdiven 36/69. `rag` görevleri bir zaman aşımı yüzünden yarım kaldı. Zaman aşımı artık yalnızca o denemeyi başarısız sayıyor.
 - Aynı model aynı soruya çoğunlukla aynı cevabı verir; üç tekrar üç bağımsız deneme değildir. Asıl örnek sayısı görev sayısıdır ve azdır.
 
 ## Durum
@@ -143,4 +147,4 @@ Sınırlar:
 | 2. İnsan etiketleri | Tablolar hazır, gözden geçiren bekleniyor |
 | 3. Görülmemiş görevler | Gönüllü kullanıcı bekleniyor |
 | 4. Kontrol kalitesi, büyük depo | Ölçüldü (yukarıda) |
-| 5. Üç model, üç tekrar | 11 bilinen, 4 görülmemiş görevde ölçüldü |
+| 5. Üç model, üç tekrar | 23 bilinen, 7 görülmemiş görevde ölçüldü |
