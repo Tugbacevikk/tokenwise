@@ -52,3 +52,13 @@ def test_model_errors_are_turkish():
     assert "http://localhost:11434" in turkish_error(down)
     assert "403 Forbidden" in turkish_error("cannot reach http://x: 403 Forbidden")
     assert "zamanında" in turkish_error("http://x did not answer in time (model 'm')")
+
+
+def test_a_model_too_small_to_edit_works_with_a_warning(tmp_path, monkeypatch):
+    small = {"models": [{"name": "small:1.5b"}, {"name": "big:7b"}]}
+    ollama(monkeypatch, lambda r: httpx.Response(200, json=small))
+    state = check_setup(Settings(root=tmp_path, provider="ollama", models=["small:1.5b"]))
+    assert state["ready"] and "small:1.5b" in state["message"]
+    assert state["options"][0]["commands"] == ["ollama pull qwen2.5-coder:7b"]
+    both = Settings(root=tmp_path, provider="ollama", models=["small:1.5b", "big:7b"])
+    assert check_setup(both)["message"] == ""

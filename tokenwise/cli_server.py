@@ -10,6 +10,8 @@ from rich.markup import escape
 from rich.table import Table
 
 from .cli import _fail, app, console
+from .config import load_settings
+from .phrases import translator
 
 
 @app.command()
@@ -35,7 +37,8 @@ def serve(
     except ImportError:
         _fail('The web interface needs extra packages: pip install "tokenwise-coder[web]"')
     link = f"http://{host}:{port}/" + (f"?token={token}" if token else "")
-    console.print(f"Arayüz: [bold]{link}[/]   (durdurmak için Ctrl+C)")
+    t = translator(load_settings(roots[0]).language)
+    console.print(f"{t('Arayüz')}: [bold]{link}[/]   ({t('durdurmak için Ctrl+C')})")
     uvicorn.run(create_app(roots, token=token), host=host, port=port, log_level="warning")
 
 
@@ -93,15 +96,18 @@ def server_doctor() -> None:
         server = ServerConfig.from_env()
     except (KeyError, ValueError, OSError) as exc:
         _fail(f"Settings are incomplete: {str(exc).rstrip('.')}. See docs/hosting.md.")
+    t = translator(load_settings().language)
     checks = run_checks(server)
     table = Table(show_header=False, box=None)
     for c in checks:
-        mark = "[green]ok[/]" if c.ok else ("[red]HATA[/]" if c.required else "[yellow]uyarı[/]")
-        table.add_row(mark, c.name, c.detail)
+        bad = f"[red]{t('HATA')}[/]" if c.required else f"[yellow]{t('uyarı')}[/]"
+        table.add_row("[green]ok[/]" if c.ok else bad, t(c.name), escape(t(c.detail)))
     console.print(table)
     if not ready(checks):
         raise typer.Exit(1)
-    console.print("[green]Hazır.[/] GitHub App'i bir hesaba kurup ilk taramayı bekleyin.")
+    console.print(
+        f"[green]{t('Hazır.')}[/] " + t("GitHub App'i bir hesaba kurup ilk taramayı bekleyin.")
+    )
 
 
 @server_app.command("selftest")
@@ -115,15 +121,20 @@ def server_selftest() -> None:
         server = ServerConfig.from_env()
     except (KeyError, ValueError, OSError) as exc:
         _fail(f"Settings are incomplete: {str(exc).rstrip('.')}. See docs/hosting.md.")
-    console.print(f"{server.public_url} deneniyor (worker için en çok 45 saniye)…")
+    t = translator(load_settings().language)
+    console.print(t(f"{server.public_url} deneniyor (worker için en çok 45 saniye)…"))
     checks = run_selftest(server)
     table = Table(show_header=False, box=None)
     for c in checks:
-        table.add_row("[green]ok[/]" if c.ok else "[red]HATA[/]", c.name, escape(c.detail))
+        table.add_row("[green]ok[/]" if c.ok else f"[red]{t('HATA')}[/]", t(c.name),
+                      escape(t(c.detail)))  # fmt: skip
     console.print(table)
     if not all(c.ok for c in checks):
         raise typer.Exit(1)
-    console.print("[green]Dışarıdan her şey yolunda.[/] GitHub App'i deneme deposuna kurabilirsin.")
+    console.print(
+        f"[green]{t('Dışarıdan her şey yolunda.')}[/] "
+        + t("GitHub App'i deneme deposuna kurabilirsin.")
+    )
 
 
 if __name__ == "__main__":

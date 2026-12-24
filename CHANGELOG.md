@@ -18,6 +18,10 @@ a change that breaks existing use bumps major.
   up to there, and a new function written over the one next to it is put after it instead.
 - Asked again when a named parameter ("a seed parameter") was never added, a typo request changed
   no text, or a query got a new placeholder without a value for it (Python, PHP).
+- PHP security rules: SQL and shell commands built from values, request data written into the page
+  or into an include, eval, unserialize. `unsafe-include` is new.
+- The web page warns when the only model is too small to edit; `serve` and the server commands
+  speak English too.
 - Twelve more unseen tasks (`benchmark/unseen2`).
 
 ## 1.1.0 — 2026-12-24
