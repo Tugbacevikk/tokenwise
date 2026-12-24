@@ -1,3 +1,3 @@
 """tokenwise: a frugal AI coding assistant that sends less context and writes less code."""
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"

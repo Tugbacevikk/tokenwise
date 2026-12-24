@@ -92,6 +92,10 @@ def scan(
         return
     with console.status("Scanning..."):
         result = run_scan(settings, tools=chosen)
+    if not result.files:
+        console.print("[yellow]No file here that tokenwise can read[/], so there is no score. "
+                      f"It reads {', '.join(settings.extensions)}.", highlight=False)  # fmt: skip
+        return
     table = Table(title=f"Health: {result.scores['overall']}/100")
     table.add_column("Category")
     table.add_column("Score", justify="right")
