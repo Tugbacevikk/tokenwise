@@ -1,7 +1,8 @@
 """Security checks for Go and Java, and SQL and TLS checks they share with JavaScript and
 TypeScript. Like the others they read the syntax tree and report only what is visible in one
 function, except for SQL: a query built in one function and run by another that takes it as a
-parameter, in the same file or in one it uses, is reported where it is built. Fixed text is
+parameter, in the same file or in one it uses, is reported where it is built, also when it
+passes through others on the way. Fixed text is
 never reported.
 
 A value held in a local variable is followed one step (`String q = "SELECT ..." + id;` and
@@ -13,6 +14,7 @@ import re
 
 from . import syntax
 from .js_security import Hit
+from .sql_flow import Pass, Runners, runners
 
 _SQL_START = re.compile(r"^\W*(select|insert\s+into|update|delete\s+from|merge\s+into)\s", re.I)
 _CONSTANT = re.compile(r"^(?:\w+\.)*[A-Z][A-Z0-9_]*$")
@@ -154,34 +156,35 @@ def _parameters(function) -> list[str]:
     return names
 
 
-def _sql_runners(tree, lang: syntax.Lang) -> dict[str, set[int]]:
-    """Functions that hand one of their parameters to the database as SQL: name -> positions."""
-    found: dict[str, set[int]] = {}
+def _passes(tree, lang: syntax.Lang) -> list[Pass]:
+    """Every parameter a function of the file gives on as it is, for sql_flow.py."""
+    found: list[Pass] = []
     for node in syntax.walk(tree.root_node):
         if node.type not in ("call_expression", "method_invocation"):
             continue
-        if _called(node)[1] not in _SQL_CALLS[lang.name]:
-            continue
-        function = _function_of(node, lang)
-        if function.type not in _FUNCTIONS[lang.name]:
+        named = [(at, a) for at, a in enumerate(_args(node)) if a.type == "identifier"]
+        function = _function_of(node, lang) if named else None
+        if function is None or function.type not in _FUNCTIONS[lang.name]:
             continue
         holder = function if function.child_by_field_name("name") else function.parent
-        name_node = holder.child_by_field_name("name") if holder is not None else None
-        parameters = _parameters(function)
-        for arg in _args(node)[:2]:
+        name = holder.child_by_field_name("name") if holder is not None else None
+        if name is None:
+            continue
+        called, parameters = _called(node)[1], _parameters(function)
+        for at, arg in named:
             text = syntax.text(arg)
-            if arg.type == "identifier" and text in parameters and name_node is not None:
-                if _local_value(text, arg, lang) is None:
-                    found.setdefault(syntax.text(name_node), set()).add(parameters.index(text))
+            if text in parameters and _local_value(text, arg, lang) is None:
+                database = called in _SQL_CALLS[lang.name] and at < 2  # Go has a context first
+                found.append(Pass(syntax.text(name), parameters.index(text), called, at, database))
     return found
 
 
-def _passed_sql(node, runners: dict[str, set[int]], lang: syntax.Lang) -> Hit | None:
+def _passed_sql(node, known: Runners, lang: syntax.Lang) -> Hit | None:
     if node.type not in ("call_expression", "method_invocation"):
         return None
     name = _called(node)[1]
     args = _args(node)
-    for position in runners.get(name, ()):
+    for position in known.get(name, ()):
         if position < len(args) and _built_sql(args[position], lang):
             return Hit("sql-injection", f"{name}() SQL'e yapıştırılmış değerle çağrılıyor",
                        "Bu fonksiyon metni sorgu olarak çalıştırıyor. Değer kullanıcıdan geliyorsa"
@@ -266,24 +269,20 @@ def _js_hit(node, lang: syntax.Lang) -> Hit | None:
 _CHECKS = {"go": _go_hit, "java": _java_hit, "javascript": _js_hit}
 
 
-def sql_runners(path: str, source: str) -> dict[str, set[int]]:
-    """Functions of the file that run one of their parameters as SQL: name -> positions."""
-    lang = syntax.language_for(path)
-    if lang is None or not any(name in source for name in _SQL_CALLS[lang.name]):
-        return {}
-    tree = syntax.parse(path, source)
-    return _sql_runners(tree, lang) if tree is not None else {}
+def sql_passes(path: str, source: str) -> list[Pass]:
+    lang, tree = syntax.language_for(path), syntax.parse(path, source)
+    return _passes(tree, lang) if lang is not None and tree is not None else []
 
 
-def security_hits(path: str, source: str, imported: dict[str, set[int]] | None = None) -> list[Hit]:
+def security_hits(path: str, source: str, imported: Runners | None = None) -> list[Hit]:
     """The risky calls of a Go, Java, JavaScript or TypeScript file, in source order.
-    `imported`: what `sql_runners` found in the files this one uses."""
+    `imported`: functions of the files this one uses that run SQL (sql_flow.py)."""
     lang, tree = syntax.language_for(path), syntax.parse(path, source)
     if lang is None or tree is None:
         return []
-    runners = {**(imported or {}), **_sql_runners(tree, lang)}
+    known = {**(imported or {}), **runners(_passes(tree, lang), imported)}
     found = (
-        _CHECKS[lang.name](node, lang) or _passed_sql(node, runners, lang)
+        _CHECKS[lang.name](node, lang) or _passed_sql(node, known, lang)
         for node in syntax.walk(tree.root_node)
     )
     return [hit for hit in found if hit is not None]

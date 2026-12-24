@@ -508,9 +508,9 @@ Go döngüye zaten izin vermez, Java'da sınıfların birbirini kullanması ola�
 JS/TS içe aktarmaları sözdizimi ağacından okunur: yorum ya da metin içindeki `import`
 sayılmaz, fonksiyon içindeki `require()` döngü oluşturmaz. `tsconfig.json`'daki `paths`
 kısaltmaları (`@/lib/http`) izlenir. Güvenlik kuralları aynı fonksiyonun içini görür. SQL
-için bir adım ileri gidilir: sorgu, aynı dosyadaki ya da içe aktarılan bir dosyadaki başka bir
-fonksiyona verilip orada çalıştırılıyorsa da bulunur. İki adımlı aktarmalar (a → b → c) ve
-parametreyle gelen nesneler (içe aktarılmayan bir `db`) izlenmez.
+için daha ileri gidilir: sorgu, aynı dosyadaki ya da içe aktarılan dosyalardaki fonksiyonlara
+verilip sonunda çalıştırılıyorsa (a → b → c, en çok 4 adım) da bulunur. PHP'de yalnızca aynı dosya
+izlenir. Parametreyle gelen, sınıfı içe aktarılmayan nesneler (`db.run(...)`) izlenmez.
 - **Konteynerde kontrol:** `tokenwise.toml` dosyasına `sandbox = "docker"` yazılırsa test
   komutu ağı kapalı, sistemi salt okunur ve CPU/bellek sınırlı bir konteynerde çalışır.
   Docker yoksa kontrol "başarısız" değil "atlandı" sayılır.

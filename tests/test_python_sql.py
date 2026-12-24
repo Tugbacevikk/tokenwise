@@ -101,3 +101,45 @@ def test_sql_built_in_one_file_and_run_in_another(tmp_path):
     if language_for("a.js") and parse("a.js", "1"):  # Tree-sitter is an extra
         expected.append(("web/users.js", 3))
     assert found == expected
+
+
+def test_a_query_passed_through_several_functions_and_files(tmp_path):
+    from tokenwise.analyzers import analyze
+    from tokenwise.config import Settings
+    from tokenwise.graph import build_graph
+
+    files = {
+        "db.py": "def run(conn, sql):\n    return conn.execute(sql)\n",
+        "store.py": (
+            "import db\n\n\nclass Store:\n    def rows(self, sql, limit):\n"
+            "        return db.run(self.conn, sql)[:limit]\n"
+        ),
+        "users.py": (
+            "from store import Store\n\n\ndef first(store: Store, sql):\n"
+            "    return store.rows(sql, 1)\n\n\ndef find(store, name):\n"
+            "    return first(store, f\"SELECT * FROM users WHERE name = '{name}'\")\n"
+        ),
+        "changed.py": (
+            "import db\n\n\ndef count(conn, what):\n    what = 'SELECT 1'\n"
+            "    return db.run(conn, what)\n\n\ndef use(conn, x):\n"
+            "    return count(conn, f'SELECT {x}')\n"
+        ),
+    }
+    for path, text in files.items():
+        (tmp_path / path).write_text(text, "utf-8")
+    settings = Settings(root=tmp_path)
+    found = [(f.file, f.line) for f in analyze(settings, build_graph(settings))
+             if f.rule == "sql-injection"]  # fmt: skip
+    assert found == [("users.py", 9)]
+
+
+def test_functions_that_call_each_other_do_not_go_round_forever():
+    from tokenwise.sql_flow import Pass, across_files, runners
+
+    circle = [Pass("a", 0, "b", 0, False), Pass("b", 0, "a", 0, False)]
+    assert runners(circle) == {}
+    assert runners([*circle, Pass("b", 0, "execute", 0, True)]) == {"a": {0}, "b": {0}}
+    chain = {f"{n}.py": [Pass(f"f{n}", 0, f"f{n + 1}", 0, False)] for n in range(9)}
+    chain["9.py"] = [Pass("f9", 0, "execute", 0, True)]
+    uses = {f"{n}.py": {f"{n + 1}.py"} for n in range(9)}
+    assert "8.py" in across_files(chain, uses) and "0.py" not in across_files(chain, uses)

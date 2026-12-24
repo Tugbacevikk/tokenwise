@@ -83,9 +83,9 @@ Set `budget_usd_week` or `max_usd_per_request` in `tokenwise.toml` to put a ceil
 | Unsafe deserialization | ✓ | – | – | ✓ | ✓ |
 | Import cycles | ✓ | ✓ | – | – | – |
 
-The security rules look inside one function at a time; SQL is also followed one step, into a
-function of the same file or of a file it imports (PHP: the same file only). They point at places worth reading;
-they do not replace a security review. The risk score is a hint built from the project's own
+The security rules look inside one function at a time; SQL is also followed into the
+functions it is handed to, in the same file or in files it imports (in PHP the same file only).
+They point at places worth reading; they do not replace a security review. The risk score is a hint built from the project's own
 structure and history: on 10 open source projects its mean AUC was 0.68, where 0.5 is a coin
 toss.
 
@@ -127,7 +127,7 @@ sending the whole project. That is an upper bound for the saving, not a typical 
 ## More
 
 - [Turkish README](https://github.com/Tugbacevikk/tokenwise/blob/main/README.tr.md): every setting, the router, the benchmark, the VS Code extension
-- [Hosting it as a GitHub App](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/hosting.md) (Turkish)
+- [Hosting it as a GitHub App](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/en/hosting.md) and [its data and privacy](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/en/privacy.md)
 - [Measurements](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/measurements.md) and [how to check them](https://github.com/Tugbacevikk/tokenwise/blob/main/docs/verification.md) (Turkish)
 - [Changelog](https://github.com/Tugbacevikk/tokenwise/blob/main/CHANGELOG.md)
 

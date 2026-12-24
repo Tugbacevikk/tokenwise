@@ -11,8 +11,9 @@ from dataclasses import dataclass, field
 
 from .config import Settings
 from .graph import Graph, is_entry
-from .python_sql import sql_hits, sql_runners
+from .python_sql import sql_hits, sql_passes
 from .repo_map import is_support_file, is_test_file
+from .sql_flow import Pass, Runners, across_files
 from .syntax import language_for
 from .textio import read_source
 
@@ -39,7 +40,6 @@ _SECRETS = (
     ),
 )
 _PLACEHOLDER = re.compile(r"(?i)(example|changeme|dummy|placeholder|your[_-]|xxx|<|\*\*\*|\$\{)")
-Runners = dict[str, set[int]]  # functions that run a parameter as SQL: name -> positions
 
 
 @dataclass
@@ -173,44 +173,36 @@ def php_findings(path: str, source: str) -> list[Finding]:
     return [_hit_finding(path, hit, function) for hit, function in security_hits(source)]
 
 
-_MAY_RUN_SQL = re.compile(
-    r"\b(?:execute\w*|raw|read_sql\w*|exec_driver_sql|text|fetch\w*|mogrify)\("
-)
-
-
 js_findings = tree_findings  # the name from when only JavaScript was parsed
+
+
+def _sql_passes(path: str, source: str) -> list[Pass]:
+    from . import lang_security
+
+    if path.endswith(".py"):
+        return sql_passes(ast.parse(source))
+    if language_for(path) is not None and not is_minified(path, source):
+        return lang_security.sql_passes(path, source)
+    return []
 
 
 def imported_runners(settings: Settings, graph: Graph) -> dict[str, Runners]:
     """For each file, the functions of the files it imports that run a text they are given as
     SQL. A package entry (`__init__.py`, `index.js`) passes on what it imports itself."""
-    from .lang_security import sql_runners as shared_runners
-
-    own: dict[str, Runners] = {}
+    passes: dict[str, list[Pass]] = {}
     for path in graph.files:
         if is_test_file(path):
             continue
         try:
-            source = read_source(settings.root / path, strict=False)
-            if path.endswith(".py"):
-                found = sql_runners(ast.parse(source)) if _MAY_RUN_SQL.search(source) else {}
-            else:
-                found = {} if is_minified(path, source) else shared_runners(path, source)
+            passes[path] = _sql_passes(path, read_source(settings.root / path, strict=False))
         except (OSError, SyntaxError, ValueError):
             continue
-        if found:
-            own[path] = found
-    result: dict[str, Runners] = {}
-    for path in graph.files if own else ():
+    uses: dict[str, set[str]] = {}
+    for path in passes:
         used = set(graph.deps.get(path, ()))
         used |= {d for entry in used if is_entry(entry) for d in graph.deps.get(entry, ())}
-        merged: Runners = {}
-        for other in used & own.keys() - {path}:
-            for name, positions in own[other].items():
-                merged[name] = merged.get(name, set()) | positions
-        if merged:
-            result[path] = merged
-    return result
+        uses[path] = used - {path}
+    return across_files(passes, uses)
 
 
 def code_findings(path: str, source: str, runners: Runners | None = None) -> list[Finding]:
@@ -227,6 +219,26 @@ def code_findings(path: str, source: str, runners: Runners | None = None) -> lis
     if is_test_file(path):  # a test's own queries never see a user's text
         found = [f for f in found if f.rule != "sql-injection"]
     return found
+
+
+def _risky_call(node: ast.Call) -> tuple[str, str]:
+    """(rule, title), or two empty texts."""
+    call = _call_name(node)
+    if call in ("eval", "exec"):
+        return "dynamic-code", f"{call}() çağrısı"
+    if call in ("pickle.loads", "pickle.load", "marshal.loads"):
+        return "unsafe-deserialize", f"{call}() güvenilmeyen veride tehlikeli"
+    if call == "yaml.load" and not any(k.arg == "Loader" for k in node.keywords):
+        return "unsafe-yaml", "yaml.load Loader olmadan çağrılıyor"
+    shell = (
+        call in ("os.system", "os.popen")
+        or call.startswith("subprocess.")
+        and any(
+            k.arg == "shell" and isinstance(k.value, ast.Constant) and k.value.value is True
+            for k in node.keywords
+        )
+    )
+    return ("shell-command", f"{call} kabukla komut çalıştırıyor") if shell else ("", "")
 
 
 def python_findings(path: str, source: str, runners: Runners | None = None) -> list[Finding]:
@@ -251,33 +263,12 @@ def python_findings(path: str, source: str, runners: Runners | None = None) -> l
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        call = _call_name(node)
-        rule, title = "", ""
-        if call in ("eval", "exec"):
-            rule, title = "dynamic-code", f"{call}() çağrısı"
-        elif call in ("pickle.loads", "pickle.load", "marshal.loads"):
-            rule, title = "unsafe-deserialize", f"{call}() güvenilmeyen veride tehlikeli"
-        elif call == "yaml.load" and not any(k.arg == "Loader" for k in node.keywords):
-            rule, title = "unsafe-yaml", "yaml.load Loader olmadan çağrılıyor"
-        elif call.startswith("subprocess.") or call in ("os.system", "os.popen"):
-            shell = any(
-                k.arg == "shell" and isinstance(k.value, ast.Constant) and k.value.value is True
-                for k in node.keywords
-            )
-            if shell or call in ("os.system", "os.popen"):
-                rule, title = "shell-command", f"{call} kabukla komut çalıştırıyor"
+        rule, title = _risky_call(node)
         if rule:
+            place = f"{_call_name(node)}@{_enclosing(tree, node.lineno)}"
+            detail = "Girdi kullanıcıdan geliyorsa komut ya da kod enjeksiyonuna açık."
             found.append(
-                Finding(
-                    rule,
-                    "security",
-                    "medium",
-                    path,
-                    title,
-                    "Girdi kullanıcıdan geliyorsa komut ya da kod enjeksiyonuna açık.",
-                    node.lineno,
-                    f"{call}@{_enclosing(tree, node.lineno)}",
-                )
+                Finding(rule, "security", "medium", path, title, detail, node.lineno, place)
             )
     for line, call, passed_on in sql_hits(tree, source.splitlines(), runners):
         title = f"{call}() SQL'e değer yapıştırıyor"

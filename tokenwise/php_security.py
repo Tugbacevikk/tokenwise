@@ -15,6 +15,7 @@ import re
 from functools import cache
 
 from .js_security import Hit
+from .sql_flow import Pass, Runners, runners
 from .syntax import text, walk
 
 _SQL_START = re.compile(r"^\W*(select|insert\s+into|update|delete\s+from|replace\s+into)\s", re.I)
@@ -92,6 +93,48 @@ def _scope_of(node):
     return node
 
 
+def _operator(node) -> str:
+    return text(node.child_by_field_name("operator"))
+
+
+def _cast(node) -> str:
+    return text(node.child_by_field_name("type")).lower()
+
+
+def _own_name(node, use: str) -> bool:
+    return use == "sql" and bool(_OWN_NAMES.search(text(node)))
+
+
+def _fields(*names: str):
+    return lambda node: [node.child_by_field_name(name) for name in names]
+
+
+def _choices(node) -> list:
+    """What `a ? b : c` can give; `a ?: c` gives its condition."""
+    body = node.child_by_field_name("body") or node.child_by_field_name("condition")
+    return [body, node.child_by_field_name("alternative")]
+
+
+def _children(node) -> list:
+    return node.named_children
+
+
+_NUMBER_CASTS = {"int", "integer", "float", "double", "bool", "boolean"}
+# expressions that carry what their parts carry
+_PARTS = {
+    "cast_expression": _fields("value"),
+    "binary_expression": _fields("left", "right"),
+    "assignment_expression": _fields("right"),
+    "conditional_expression": _choices,
+    "encapsed_string": _children,
+    "heredoc": _children,
+    "heredoc_body": _children,
+    "parenthesized_expression": _children,
+    "array_creation_expression": _children,
+    "array_element_initializer": _children,
+}
+
+
 class _Page:
     """One file: what each variable was given, per function."""
 
@@ -118,51 +161,34 @@ class _Page:
         if node is None or depth > 6:
             return False
         kind = node.type
-
-        def all_fixed(nodes) -> bool:
-            return all(self.fixed(n, use, depth + 1) for n in nodes)
-
         if kind in _LITERALS or kind in _TEXT_PARTS:
             return True
         if kind == "variable_name":
             values = self.values(node)
-            own = use == "sql" and _OWN_NAMES.search(text(node))
-            return all_fixed(values) if values else bool(own)
+            return self._all_fixed(values, use, depth) if values else _own_name(node, use)
         if kind == "member_access_expression":
-            if text(node.child_by_field_name("object")) == "$wpdb":  # WordPress's table names
-                return True
-            return use == "sql" and bool(_OWN_NAMES.search(text(node.child_by_field_name("name"))))
+            wordpress = text(node.child_by_field_name("object")) == "$wpdb"  # its table names
+            return wordpress or _own_name(node.child_by_field_name("name"), use)
         if kind == "subscript_expression":  # $config['prefix'], but not $_GET['table']
-            key = text(node.named_children[-1])
-            return (use == "sql" and bool(_OWN_NAMES.search(key))
-                    and not self.from_request(node))  # fmt: skip
-        if kind == "cast_expression":
-            cast = text(node.child_by_field_name("type")).lower()
-            return cast in ("int", "integer", "float", "double", "bool", "boolean") or self.fixed(
-                node.child_by_field_name("value"), use, depth + 1
-            )
-        if kind == "binary_expression":
-            operator = text(node.child_by_field_name("operator"))
-            if operator not in (".", "??"):
-                return True  # arithmetic and comparisons give numbers
-            return all_fixed([node.child_by_field_name(f) for f in ("left", "right")])
-        if kind == "conditional_expression":
-            body = node.child_by_field_name("body") or node.child_by_field_name("condition")
-            return all_fixed([body, node.child_by_field_name("alternative")])
-        if kind == "assignment_expression":
-            return self.fixed(node.child_by_field_name("right"), use, depth + 1)
+            return _own_name(node.named_children[-1], use) and not self.from_request(node)
+        if kind == "cast_expression" and _cast(node) in _NUMBER_CASTS:
+            return True
+        if kind == "binary_expression" and _operator(node) not in (".", "??"):
+            return True  # arithmetic and comparisons give numbers
         if kind in _CALLS:
-            name = _called(node)
-            if name.lower() in _NUMBERS or _SAFE_IN[use].search(name):
-                return True
-            args = _args(node)
-            if name.lower() in _EACH:
-                return any(self._cleans(a, use) for a in args)
-            return name.lower() in _PASS_ON and bool(args) and all_fixed(args)
-        if kind in ("encapsed_string", "heredoc", "heredoc_body", "parenthesized_expression",
-                    "array_creation_expression", "array_element_initializer"):  # fmt: skip
-            return all_fixed(node.named_children)
-        return False
+            return self._fixed_call(node, use, depth)
+        return kind in _PARTS and self._all_fixed(_PARTS[kind](node), use, depth)
+
+    def _all_fixed(self, nodes, use: str, depth: int) -> bool:
+        return all(self.fixed(n, use, depth + 1) for n in nodes)
+
+    def _fixed_call(self, node, use: str, depth: int) -> bool:
+        name, args = _called(node), _args(node)
+        if name.lower() in _NUMBERS or _SAFE_IN[use].search(name):
+            return True
+        if name.lower() in _EACH:
+            return any(self._cleans(a, use) for a in args)
+        return name.lower() in _PASS_ON and bool(args) and self._all_fixed(args, use, depth)
 
     @staticmethod
     def _cleans(node, use: str) -> bool:
@@ -235,32 +261,33 @@ def _function_name(node) -> str:
     return text(scope.child_by_field_name("name")) or "<module>"
 
 
-def _sql_runners(page: _Page) -> dict[str, set[int]]:
-    """Functions of the file that hand one of their parameters to the database as SQL."""
-    found: dict[str, set[int]] = {}
+def _passes(page: _Page) -> list[Pass]:
+    """Every parameter a function of the file gives on as it is, for sql_flow.py."""
+    found = []
     for node in walk(page.root):
-        if node.type not in _CALLS or _called(node).lower() not in _SQL_FUNCTIONS:
+        if node.type not in _CALLS:
             continue
         scope = _scope_of(node)
-        parameters = scope.child_by_field_name("parameters")
-        if parameters is None or scope.child_by_field_name("name") is None:
+        parameters, name = (scope.child_by_field_name(f) for f in ("parameters", "name"))
+        if parameters is None or name is None:
             continue
         names = [text(p.child_by_field_name("name")) for p in parameters.named_children]
-        for arg in _args(node)[:2]:
+        called = _called(node)
+        for at, arg in enumerate(_args(node)):
             if arg.type == "variable_name" and text(arg) in names and not page.values(arg):
-                name = text(scope.child_by_field_name("name"))
-                found.setdefault(name, set()).add(names.index(text(arg)))
+                database = called.lower() in _SQL_FUNCTIONS and at < 2
+                found.append(Pass(text(name), names.index(text(arg)), called, at, database))
     return found
 
 
-def _call_hit(node, page: _Page, runners: dict[str, set[int]], line: int) -> Hit | None:
+def _call_hit(node, page: _Page, known: Runners, line: int) -> Hit | None:
     name, args = _called(node), _args(node)
     lower = name.lower()
     if lower in _SQL_FUNCTIONS and any(page.built_sql(a) for a in args[:2]):
         return Hit("sql-injection", f"{name}() SQL'e değer yapıştırıyor",
                    "Değer kullanıcıdan geliyorsa SQL enjeksiyonuna açık; parametreli sorgu"
                    " kullanın.", line, name)  # fmt: skip
-    if any(n < len(args) and page.built_sql(args[n]) for n in runners.get(name, ())):
+    if any(n < len(args) and page.built_sql(args[n]) for n in known.get(name, ())):
         return Hit("sql-injection", f"{name}() SQL'e yapıştırılmış değerle çağrılıyor",
                    "Bu fonksiyon metni sorgu olarak çalıştırıyor. Değer kullanıcıdan geliyorsa"
                    " SQL enjeksiyonuna açık; parametreli sorgu kullanın.", line, name)  # fmt: skip
@@ -283,10 +310,10 @@ def _call_hit(node, page: _Page, runners: dict[str, set[int]], line: int) -> Hit
     return None
 
 
-def _hit(node, page: _Page, runners: dict[str, set[int]]) -> Hit | None:
+def _hit(node, page: _Page, known: Runners) -> Hit | None:
     line = node.start_point[0] + 1
     if node.type in _CALLS:
-        return _call_hit(node, page, runners, line)
+        return _call_hit(node, page, known, line)
     if node.type == "shell_command_expression":
         if all(page.fixed(c, "shell") for c in node.named_children):
             return None
@@ -320,6 +347,6 @@ def security_hits(source: str) -> list[tuple[Hit, str]]:
         return []
     root = parser.parse(source.encode("utf-8")).root_node
     page = _Page(root)
-    runners = _sql_runners(page)
-    found = ((_hit(node, page, runners), node) for node in walk(root))
+    known = runners(_passes(page))
+    found = ((_hit(node, page, known), node) for node in walk(root))
     return [(hit, _function_name(node)) for hit, node in found if hit is not None]
