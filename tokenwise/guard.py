@@ -101,7 +101,7 @@ def _python_problems(path: str, old: str | None, new: str) -> tuple[list[str], s
 
 
 _LEFT_OVER = re.compile(r"^(?:<{7} |={7}$|>{7} )", re.M)
-_ABOUT_REMOVING = re.compile(
+ABOUT_REMOVING = re.compile(
     r"(?i)remove|delete|drop|strip|clean|simplif|rewrite|split|move|extract|sil|kaldır|temizle|"
     r"sadeleş|baştan|böl|taşı|çıkar"
 )
@@ -115,7 +115,7 @@ def _text_problems(change, request: str) -> list[str]:
     if len(_LEFT_OVER.findall(new)) > len(_LEFT_OVER.findall(old)):
         return [f"{change.path}: a marker line (=======) ended up in the code"]
     before = [line for line in old.splitlines() if line.strip()]
-    if len(before) >= MANY_LINES and not _ABOUT_REMOVING.search(request):
+    if len(before) >= MANY_LINES and not ABOUT_REMOVING.search(request):
         kept = set(new.splitlines())
         lost = sum(line not in kept for line in before)
         if lost > MOST * len(before):
@@ -176,11 +176,69 @@ def _unknown_attributes(change) -> list[str]:
     return found
 
 
+_PREPARED = re.compile(r"""(\$\w+)\s*=\s*[^;=]*?prepare\(\s*(["'])(.*?)\2\s*\)""", re.S)
+_BOUND = re.compile(r"""(\$\w+)->bind_param\(\s*(["'])([idsb]+)\2\s*,([^;]*)\)\s*;""", re.S)
+
+
+def _php_mismatches(text: str) -> list[tuple[str, int, int]]:
+    """(variable, placeholders in the query, values bound to it) where the two differ."""
+    found = []
+    prepared = list(_PREPARED.finditer(text))
+    for bound in _BOUND.finditer(text):
+        query = [m for m in prepared if m[1] == bound[1] and m.end() <= bound.start()]
+        if not query:
+            continue
+        marks = re.sub(r"'[^']*'", "", query[-1][3]).count("?")
+        if marks != len(bound[3]):
+            found.append((bound[1], marks, len(bound[3])))
+    return found
+
+
+def _python_mismatches(text: str) -> list[tuple[str, int, int]]:
+    """The same for `cursor.execute("... ? ...", (a, b))` with the values written out."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return []
+    found = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "execute" and len(node.args) == 2):  # fmt: skip
+            continue
+        query, values = node.args
+        if not (isinstance(query, ast.Constant) and isinstance(query.value, str)):
+            continue
+        if not isinstance(values, ast.Tuple | ast.List) or any(
+                isinstance(v, ast.Starred) for v in values.elts):  # fmt: skip
+            continue
+        sql = re.sub(r"'[^']*'", "", query.value)
+        marks = len(re.findall(r"%s", sql)) or sql.count("?")
+        if marks != len(values.elts) and (marks or not re.search(r"[:@$]\w", sql)):
+            found.append((ast.unparse(node.func), marks, len(values.elts)))
+    return found
+
+
+def _placeholder_problems(change) -> list[str]:
+    """A query that got one more `?` while the values given to it stayed the same: it fails
+    only when it runs. Queries that already did not fit are left alone."""
+    kind = {".php": _php_mismatches, ".py": _python_mismatches}.get(Path(change.path).suffix)
+    if kind is None:
+        return []
+    known = kind(change.old or "")
+    return [
+        f"{change.path}: the query run by `{name}` has {marks} placeholders but gets {values}"
+        " values; change both"
+        for name, marks, values in kind(change.new)
+        if (name, marks, values) not in known
+    ]
+
+
 def problems(root: Path, changes: list, all_files: list[str], request: str = "") -> list[str]:
     """Human-readable problems with `changes` (objects with path, old, new); [] if none."""
     found: list[str] = []
     for change in changes:
         found += _text_problems(change, request) or _syntax_problems(change)
+        found += _placeholder_problems(change)
     removed_by_file: dict[str, set[str]] = {}
     changed = {c.path for c in changes}
     for change in changes:
